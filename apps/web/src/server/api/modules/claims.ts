@@ -3,14 +3,29 @@
 //
 //   /api/claims               list, create
 //   /api/claims/:id           detail, update (content), delete
-//   /api/claims/:id/official  status, receipt date and Director/VC decisions
-//                             (the accountant processes claims here but can't
-//                             create, edit or delete them)
+//   /api/claims/:id/official  status (with an optional remark), receipt date
+//                             and Director/VC decisions
+//   /api/claims/:id/remarks   advice from the office the claim was sent to
+//
+// Before a decision a claim can be sent for advice: to the finance office
+// (FINANCE_ADVICE, answered by the accountant), the grant office
+// (GRANT_ADVICE, the grant officer) or the administration (ADMIN_ADVICE).
+// It is "awaiting advice" until that office leaves a remark after the claim
+// entered the stage.
 import { Hono } from 'hono'
 import type { PoolConnection } from 'mysql2/promise'
 import type { SessionUser } from '#/server/session-core'
-import { CLAIM_OFFICIAL_ROLES, CLAIM_RECEIPT_ROLES, CLAIM_STATUS_ROLES, DECISION_ROLES } from '#/lib/permissions'
-import { claimOfficialSchema, claimSchema } from '#/lib/schemas'
+import { CLAIM_ADVICE_STATUSES } from '@dric/db/types'
+import {
+  CLAIM_ADVICE_ROLES,
+  CLAIM_OFFICIAL_ROLES,
+  CLAIM_RECEIPT_ROLES,
+  CLAIM_STATUS_ROLES,
+  DECISION_ROLES,
+  canAdvise,
+} from '#/lib/permissions'
+import { CLAIM_STATUS_LABELS } from '#/lib/labels'
+import { claimOfficialSchema, claimRemarkSchema, claimSchema } from '#/lib/schemas'
 import type { z } from 'zod'
 import { assertRole, requirePermission, requireRoles } from '../lib/auth'
 import { audit } from '../lib/audit'
@@ -18,6 +33,7 @@ import { exec, insert, like, one, paging, parseId, rows, scalar, update, withTra
 import { AppError, notFound } from '../lib/errors'
 import { RETIRED, RETIRE_PENDING, retirementState } from '../lib/ledger'
 import { claimReference, retryOnDuplicate } from '../lib/refs'
+import { paymentGhs, projectGhsRate } from '../lib/funds'
 import { projectScope, requireInvestigatorLink } from '../lib/scope'
 import { validate } from '../lib/validate'
 import { assertProjectAccess } from './projects'
@@ -26,6 +42,16 @@ const PAID = 'COALESCE((SELECT SUM(pm.amount * pm.conversion_rate) FROM payments
 const NAME = (a: string) => `TRIM(CONCAT_WS(' ', ${a}.title, ${a}.first_name, ${a}.middle_name, ${a}.last_name))`
 
 const round2 = (n: number) => Math.round(n * 100) / 100
+
+/** No advice given yet in the claim's current advice stage. */
+const AWAITING_ADVICE = `cl.status IN ('FINANCE_ADVICE','GRANT_ADVICE','ADMIN_ADVICE') AND NOT EXISTS (
+  SELECT 1 FROM claim_remarks cr WHERE cr.claim_id = cl.id AND cr.kind = 'ADVICE' AND cr.stage = cl.status
+     AND cr.created_at >= COALESCE(cl.status_changed_at, cl.updated_at))`
+
+/** The advice stages a role answers. */
+function stagesFor(user: SessionUser) {
+  return CLAIM_ADVICE_STATUSES.filter((s) => CLAIM_ADVICE_ROLES[s].includes(user.role))
+}
 
 type ClaimInput = z.output<typeof claimSchema>
 
@@ -96,16 +122,22 @@ export const claimsRoute = new Hono()
     }
     if (q.status) (where.push('cl.status = ?'), params.push(q.status))
     if (q.projectId) (where.push('p.id = ?'), params.push(Number(q.projectId)))
+    const myStages = stagesFor(c.get('user'))
+    if (q.awaiting === 'me') {
+      where.push(myStages.length ? `${AWAITING_ADVICE} AND cl.status IN (?)` : '1 = 0')
+      if (myStages.length) params.push(myStages)
+    }
     const from = `FROM claims cl
       JOIN phases ph ON ph.id = cl.phase_id
       JOIN projects p ON p.id = ph.project_id
       LEFT JOIN investigators i ON i.id = cl.investigator_id
       WHERE ${where.join(' AND ')}`
-    const [data, total, summary] = await Promise.all([
+    const [data, total, summary, awaitingMine] = await Promise.all([
       rows(
         `SELECT cl.id, cl.reference, cl.purpose, cl.amount, cl.currency, cl.status, cl.created_at,
                 ph.id AS phase_id, ph.phase_no, ph.title AS phase_title, p.id AS project_id, p.code AS project_code,
-                p.title AS project_title, ${NAME('i')} AS requester_name, ${PAID} AS paid
+                p.title AS project_title, ${NAME('i')} AS requester_name, ${PAID} AS paid,
+                (${AWAITING_ADVICE}) AS awaiting_advice
            ${from} ORDER BY cl.created_at DESC LIMIT ? OFFSET ?`,
         [...params, limit, offset],
       ),
@@ -114,14 +146,25 @@ export const claimsRoute = new Hono()
         `SELECT cl.status, COUNT(*) AS count FROM claims cl JOIN phases ph ON ph.id = cl.phase_id JOIN projects p ON p.id = ph.project_id WHERE ${scope.sql} GROUP BY cl.status`,
         scope.params,
       ),
+      myStages.length
+        ? scalar<number>(`SELECT COUNT(*) FROM claims cl WHERE ${AWAITING_ADVICE} AND cl.status IN (?)`, [myStages])
+        : Promise.resolve(0),
     ])
-    return c.json({ data, total, page, pageSize, summary })
+    return c.json({
+      data: data.map((r) => ({ ...r, awaitingAdvice: Boolean(r.awaitingAdvice) })),
+      total,
+      page,
+      pageSize,
+      summary,
+      awaitingMine,
+    })
   })
   .get('/:id', requirePermission('claims', 'view'), async (c) => {
     const id = parseId(c.req.param('id'))
     await loadClaim(c.get('user'), id)
     const claim = await one(
-      `SELECT cl.*, ${PAID} AS paid,
+      `SELECT cl.*, ${PAID} AS paid, ${projectGhsRate()} AS ghs_rate,
+              (SELECT SUM(${paymentGhs('pg', 'p')}) FROM payments pg WHERE pg.claim_id = cl.id AND pg.project_rate IS NOT NULL) AS paid_ghs,
               ph.phase_no, ph.title AS phase_title, ph.budget AS phase_budget,
               p.id AS project_id, p.code AS project_code, p.title AS project_title, p.currency AS project_currency,
               f.name AS funder_name,
@@ -139,17 +182,26 @@ export const claimsRoute = new Hono()
         WHERE cl.id = ?`,
       [id],
     )
-    const [items, payments] = await Promise.all([
+    const [items, payments, remarks, awaiting] = await Promise.all([
       rows(
         'SELECT description, quantity, unit, days, unit_cost, total FROM claim_items WHERE claim_id = ? ORDER BY sort, id',
         [id],
       ),
       rows(
         `SELECT pm.id, pm.reference, pm.description, pm.amount, pm.currency, pm.conversion_rate, pm.paid_at,
-                pm.amount * pm.conversion_rate AS converted, ${RETIRED} AS retired, ${RETIRE_PENDING} AS retire_pending
-           FROM payments pm WHERE pm.claim_id = ? ORDER BY pm.paid_at, pm.id`,
+                pm.amount * pm.conversion_rate AS converted, ${RETIRED} AS retired, ${RETIRE_PENDING} AS retire_pending,
+                pm.remittance_id, r.reference AS remittance_reference
+           FROM payments pm LEFT JOIN remittances r ON r.id = pm.remittance_id
+          WHERE pm.claim_id = ? ORDER BY pm.paid_at, pm.id`,
         [id],
       ),
+      rows(
+        `SELECT cr.id, cr.stage, cr.kind, cr.remark, cr.created_at, u.full_name AS author, u.role AS author_role
+           FROM claim_remarks cr LEFT JOIN users u ON u.id = cr.created_by
+          WHERE cr.claim_id = ? ORDER BY cr.created_at, cr.id`,
+        [id],
+      ),
+      scalar<number>(`SELECT COUNT(*) FROM claims cl WHERE cl.id = ? AND ${AWAITING_ADVICE}`, [id]),
     ])
     return c.json({
       ...claim,
@@ -157,6 +209,9 @@ export const claimsRoute = new Hono()
       items,
       payments: payments.map((pm) => ({ ...pm, retirement: retirementState(pm.amount, pm.retired, pm.retirePending) })),
       balance: round2(claim!.amount - claim!.paid),
+      remarks,
+      awaitingAdvice: Boolean(awaiting),
+      canAdvise: canAdvise(c.get('user').role, claim!.status),
     })
   })
   .post('/', requirePermission('claims', 'manage'), validate('json', claimSchema), async (c) => {
@@ -229,7 +284,8 @@ export const claimsRoute = new Hono()
     const user = c.get('user')
     const id = parseId(c.req.param('id'))
     const claim = await loadClaim(user, id)
-    const data = c.req.valid('json')
+    const { statusRemark, ...data } = c.req.valid('json')
+    const statusChanged = data.status !== undefined && data.status !== claim.status
     if (data.status !== undefined) {
       assertRole(user, CLAIM_STATUS_ROLES, 'change claim status')
       if (data.status === 'DECLINED' && claim.payments > 0) {
@@ -246,10 +302,51 @@ export const claimsRoute = new Hono()
       'vcDecidedAt',
     ] as const
     if (decisions.some((k) => data[k] !== undefined)) assertRole(user, DECISION_ROLES, 'record decisions')
-    await update('claims', id, data)
-    const what = data.status ? `status → ${data.status}` : 'official-use details'
+    if (statusRemark && !statusChanged) assertRole(user, CLAIM_STATUS_ROLES, 'add status remarks')
+    await withTransaction(async (conn) => {
+      await update('claims', id, data, conn)
+      // The database clock, so it compares cleanly with the remarks' created_at.
+      if (statusChanged) await exec('UPDATE claims SET status_changed_at = CURRENT_TIMESTAMP WHERE id = ?', [id], conn)
+      if (statusRemark) {
+        await insert(
+          'claim_remarks',
+          { claimId: id, stage: data.status ?? claim.status, kind: 'NOTE', remark: statusRemark, createdBy: user.id },
+          conn,
+        )
+      }
+    })
+    const what = data.status ? `status → ${CLAIM_STATUS_LABELS[data.status]}` : 'official-use details'
     audit(user, 'update', 'claim', id, `Claim ${claim.reference}: ${what}`)
     return c.json({ id })
+  })
+  .post('/:id/remarks', requirePermission('claims', 'view'), validate('json', claimRemarkSchema), async (c) => {
+    const user = c.get('user')
+    const id = parseId(c.req.param('id'))
+    const claim = await loadClaim(user, id)
+    if (!canAdvise(user.role, claim.status)) {
+      throw new AppError(
+        (CLAIM_ADVICE_STATUSES as ReadonlyArray<string>).includes(claim.status)
+          ? `This claim is with the ${CLAIM_STATUS_LABELS[claim.status as keyof typeof CLAIM_STATUS_LABELS].replace(' advice', '').toLowerCase()} for advice; your role can't answer it.`
+          : 'This claim is not waiting for advice.',
+        403,
+      )
+    }
+    const { remark } = c.req.valid('json')
+    const remarkId = await insert('claim_remarks', {
+      claimId: id,
+      stage: claim.status,
+      kind: 'ADVICE',
+      remark,
+      createdBy: user.id,
+    })
+    audit(
+      user,
+      'create',
+      'claim',
+      id,
+      `${CLAIM_STATUS_LABELS[claim.status as keyof typeof CLAIM_STATUS_LABELS]} given on ${claim.reference}`,
+    )
+    return c.json({ id: remarkId }, 201)
   })
   .delete('/:id', requirePermission('claims', 'manage'), async (c) => {
     const user = c.get('user')

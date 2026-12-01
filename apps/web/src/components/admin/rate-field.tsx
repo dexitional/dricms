@@ -26,6 +26,24 @@ export function useRateSuggestion(from: string | undefined, to: string | undefin
   })
 }
 
+export type BogSuggestion = {
+  rate: number | null
+  date?: string
+  error?: string
+  legs?: Array<{ pair: string; date: string; buying: number; selling: number; mid: number }>
+}
+
+/** Bank of Ghana's interbank mid-rate from → to on a date (null when unavailable). */
+export function useBogRate(from: string | undefined, to: string | undefined, on: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ['rates', 'bog', from, to, on],
+    queryFn: () => api.get<BogSuggestion>('/rates/bog', { from, to, on }),
+    enabled: enabled && Boolean(from && to && from !== to),
+    staleTime: 30 * 60_000,
+    retry: false,
+  })
+}
+
 /** Up to eight significant figures, without trailing zeros. */
 export function formatRate(rate: number) {
   return String(Number(rate.toPrecision(8)))
@@ -66,7 +84,11 @@ export function RateField({
   const user = useUser()
   const canSave = Boolean(onRemember) && can(user.role, 'rates', 'manage')
   const suggestion = useRateSuggestion(from, to, on)
-  const suggested = suggestion.data?.rate ?? null
+  const bog = useBogRate(from, to, on)
+  const bogRate = bog.data?.rate ?? null
+  // The register's rate comes first; Bank of Ghana's fills in when it has none.
+  const suggested = suggestion.data?.rate ?? (suggestion.isSuccess ? bogRate : null)
+  const fromBog = suggestion.data?.rate == null && bogRate != null
 
   // Shown as "1 to = ? from" when inverted.
   const [inverted, setInverted] = useState(() => (value ? value < 1 : false))
@@ -108,6 +130,9 @@ export function RateField({
   }, [autoApply, suggested, pair])
 
   const differs = value != null && value > 0 && (suggested == null || !close(value, suggested))
+  // Not in the register yet (typed, or taken from Bank of Ghana): may be saved to it.
+  const registerRate = suggestion.data?.rate ?? null
+  const unsaved = value != null && value > 0 && (registerRate == null || !close(value, registerRate))
   const shownBase = inverted ? to : from
   const shownQuote = inverted ? from : to
 
@@ -115,10 +140,10 @@ export function RateField({
     if (!onRemember) return
     const shown = Number(text)
     onRemember(
-      remember && differs && shown > 0 ? { baseCurrency: shownBase, quoteCurrency: shownQuote, rate: shown } : null,
+      remember && unsaved && shown > 0 ? { baseCurrency: shownBase, quoteCurrency: shownQuote, rate: shown } : null,
     )
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [remember, differs, text, shownBase, shownQuote])
+  }, [remember, unsaved, text, shownBase, shownQuote])
 
   const type = (next: string) => {
     typed.current = true
@@ -159,17 +184,18 @@ export function RateField({
         </button>
       </div>
       <p className="text-xs text-muted-foreground">
-        {suggestion.isLoading ? (
-          'Checking the rate register…'
+        {suggestion.isLoading || (suggestion.data?.rate == null && bog.isLoading) ? (
+          'Checking the rate register and Bank of Ghana…'
         ) : suggested == null ? (
           <>
-            No {from}/{to} rate in the register for this date. Type the rate used.
+            No {from}/{to} rate in the register for this date
+            {bog.data?.error ? ', and Bank of Ghana rates are unavailable' : ''}. Type the rate used.
           </>
         ) : differs ? (
           <>
-            Register rate from {formatDate(suggestion.data?.effectiveDate)}: 1 {shownBase} ={' '}
+            {fromBog ? `Bank of Ghana mid-rate of ${formatDate(bog.data?.date)}` : `Register rate from ${formatDate(suggestion.data?.effectiveDate)}`}: 1 {shownBase} ={' '}
             {formatRate(inverted ? 1 / suggested : suggested)} {shownQuote}
-            {suggestion.data?.source ? ` (${suggestion.data.source})` : ''}.{' '}
+            {!fromBog && suggestion.data?.source ? ` (${suggestion.data.source})` : ''}.{' '}
             <button
               type="button"
               className="font-medium text-primary underline-offset-2 hover:underline"
@@ -183,12 +209,29 @@ export function RateField({
           </>
         ) : (
           <>
-            Register rate from {formatDate(suggestion.data?.effectiveDate)}
-            {suggestion.data?.source ? ` (${suggestion.data.source})` : ''}.
+            {fromBog
+              ? `Bank of Ghana interbank mid-rate of ${formatDate(bog.data?.date)}.`
+              : `Register rate from ${formatDate(suggestion.data?.effectiveDate)}${suggestion.data?.source ? ` (${suggestion.data.source})` : ''}.`}
           </>
         )}
+        {!fromBog && bogRate != null && Math.abs(bogRate - (value ?? 0)) > Math.abs(bogRate) * 1e-7 && (
+          <span className="mt-0.5 block">
+            Bank of Ghana mid-rate of {formatDate(bog.data?.date)}: 1 {shownBase} ={' '}
+            {formatRate(inverted ? 1 / bogRate : bogRate)} {shownQuote}.{' '}
+            <button
+              type="button"
+              className="font-medium text-primary underline-offset-2 hover:underline"
+              onClick={() => {
+                typed.current = true
+                onChange(bogRate)
+              }}
+            >
+              Use it
+            </button>
+          </span>
+        )}
       </p>
-      {canSave && differs && (
+      {canSave && unsaved && (
         <label
           className={cn('flex items-center gap-2 text-xs', remember ? 'text-foreground' : 'text-muted-foreground')}
         >

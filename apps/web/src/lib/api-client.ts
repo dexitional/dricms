@@ -77,5 +77,14 @@ export interface Option {
   value: number
   label: string
   hint?: string | null
+  /** Shown but can't be picked, with the reason under it. */
+  disabled?: boolean
+  disabledReason?: string
+  /** Shown at the right of the label (e.g. a balance). */
+  badge?: React.ReactNode
+  /** Shown before the label (e.g. a numbered badge). */
+  leading?: React.ReactNode
+  /** Rich version of `hint` to display (the plain `hint` is still what search matches). */
+  hintNode?: React.ReactNode
   [key: string]: unknown
 }

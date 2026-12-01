@@ -12,6 +12,8 @@ import { DataTable, FilterSelect, Pagination, SearchInput, Toolbar } from '#/com
 import { EmptyState, FunderLogo, Money, PageHeader } from '#/components/admin/page'
 import { useLookup } from '#/components/admin/lookups'
 import { useCan, useUser } from '#/components/admin/session'
+import { RemittanceHistoryButton } from '#/components/admin/remittance-history'
+import { showRate } from '#/lib/funds'
 
 export const Route = createFileRoute('/admin/remittances/')({
   validateSearch: z.object({ funderId: z.coerce.number().optional() }),
@@ -38,7 +40,7 @@ function RemittancesPage() {
     <>
       <PageHeader
         title={user.role === 'investigator' ? 'Funds received' : 'Funder remittances'}
-        description="Money funders have distributed to projects. Each remittance is credited to the project’s balance sheet; tranche payments draw it down."
+        description="Money funders have distributed to projects. Each remittance is credited to the project’s balance sheet and tied to a GHS rate; tranches are paid out of a remittance and draw down its net balance."
         actions={
           canManage && (
             <Button asChild>
@@ -57,6 +59,13 @@ function RemittancesPage() {
               <span className="text-xs text-muted-foreground">
                 in {t.count} remittance{t.count === 1 ? '' : 's'}
               </span>
+              {t.currency !== 'GHS' && (
+                <span className="ml-1.5 font-mono text-xs font-semibold text-slate-600">
+                  {t.unrated > 0 || t.totalGhs == null
+                    ? '· GHS rate missing on some'
+                    : `≈ ${money(t.totalGhs, 'GHS')}`}
+                </span>
+              )}
             </span>
           ))}
         </div>
@@ -156,12 +165,51 @@ function RemittancesPage() {
               <span>
                 <Money amount={r.amount} currency={r.currency} className="block font-semibold" />
                 {r.currency !== r.projectCurrency && (
-                  <span className="text-[0.7rem] text-muted-foreground">
-                    × {r.exchangeRate} = {money(r.converted, r.projectCurrency)}
+                  <span className="block text-[0.7rem] text-muted-foreground">
+                    × {showRate(r.exchangeRate)} = {money(r.converted, r.projectCurrency)}
+                  </span>
+                )}
+                {r.projectCurrency !== 'GHS' && (
+                  <span
+                    className={
+                      r.ghsRate
+                        ? 'text-[0.7rem] text-muted-foreground'
+                        : 'text-[0.7rem] font-semibold text-amber-700'
+                    }
+                  >
+                    {r.ghsRate ? `1 ${r.projectCurrency} = ${showRate(r.ghsRate)} GHS` : 'No GHS rate yet'}
                   </span>
                 )}
               </span>
             ),
+          },
+          {
+            header: 'Issued',
+            align: 'right',
+            cell: (r) => (
+              <span className="text-xs">
+                <Money amount={r.issued} currency={r.projectCurrency} className="block" />
+                <span className="text-[0.7rem] text-muted-foreground">
+                  {r.tranches} tranche{r.tranches === 1 ? '' : 's'}
+                </span>
+              </span>
+            ),
+          },
+          {
+            header: 'Net balance',
+            align: 'right',
+            cell: (r) => (
+              <Money
+                amount={r.netBalance}
+                currency={r.projectCurrency}
+                className={r.netBalance < 0.01 ? 'font-semibold text-muted-foreground' : 'font-semibold text-emerald-700'}
+              />
+            ),
+          },
+          {
+            header: '',
+            align: 'right',
+            cell: (r) => <RemittanceHistoryButton id={r.id} />,
           },
           ...(canManage
             ? [

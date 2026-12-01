@@ -34,7 +34,8 @@ type Out = z.output<typeof userSchema>
 const ROLE_HINTS: Record<string, string> = {
   administrator: 'Full access, including user accounts',
   director: 'Views everything; decides on claims and requests',
-  accountant: 'Processes claims and records tranche payments',
+  accountant: 'Records remittances and tranche payments; gives finance office advice on claims',
+  grant_officer: 'Reads the grant portfolio and its finances; gives grant office advice on claims',
   clerk: 'Maintains funders, projects, people and form intake',
   investigator: 'Own projects only; submits claims',
 }

@@ -49,7 +49,8 @@ function OptionList({
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown') (e.preventDefault(), move(1))
             if (e.key === 'ArrowUp') (e.preventDefault(), move(-1))
-            if (e.key === 'Enter' && options[active]) (e.preventDefault(), onPick(options[active]))
+            if (e.key === 'Enter' && options[active] && !options[active].disabled)
+              (e.preventDefault(), onPick(options[active]))
           }}
           placeholder="Type to search…"
           className="h-9 w-full bg-transparent text-sm outline-none"
@@ -68,18 +69,31 @@ function OptionList({
             type="button"
             role="option"
             aria-selected={isSelected(o)}
+            aria-disabled={o.disabled || undefined}
             data-index={i}
             onMouseEnter={() => setActive(i)}
-            onClick={() => onPick(o)}
+            onClick={() => !o.disabled && onPick(o)}
             className={cn(
               'flex w-full items-start gap-2 rounded-lg px-2.5 py-2 text-left text-sm',
-              i === active && 'bg-accent',
+              i === active && !o.disabled && 'bg-accent',
+              o.disabled && 'cursor-not-allowed opacity-55',
             )}
           >
             <Check className={cn('mt-0.5 size-4 shrink-0 text-primary', !isSelected(o) && 'invisible')} />
-            <span className="min-w-0">
-              <span className="block truncate font-medium text-slate-800">{o.label}</span>
-              {o.hint && <span className="block truncate text-xs text-muted-foreground">{o.hint}</span>}
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center justify-between gap-2">
+                <span className="flex min-w-0 items-center gap-2">
+                  {o.leading && <span className="shrink-0">{o.leading}</span>}
+                  <span className="truncate font-medium text-slate-800">{o.label}</span>
+                </span>
+                {o.badge && <span className="shrink-0">{o.badge}</span>}
+              </span>
+              {(o.hintNode ?? o.hint) && (
+                <span className="block truncate text-xs text-muted-foreground">{o.hintNode ?? o.hint}</span>
+              )}
+              {o.disabled && o.disabledReason && (
+                <span className="block text-[0.7rem] font-medium text-destructive">{o.disabledReason}</span>
+              )}
             </span>
           </button>
         ))}

@@ -395,14 +395,15 @@ async function main() {
   }
 
   const passwordHash = await bcrypt.hash('Demo1234!', 12)
-  for (const [role, name] of [
-    ['director', 'Prof. DRIC Director'],
-    ['accountant', 'DRIC Accountant'],
-    ['clerk', 'DRIC Clerk'],
+  for (const [role, name, mailbox] of [
+    ['director', 'Prof. DRIC Director', 'director'],
+    ['accountant', 'DRIC Accountant', 'accountant'],
+    ['grant_officer', 'DRIC Grant Officer', 'grants'],
+    ['clerk', 'DRIC Assistant Administrator', 'clerk'],
   ] as const) {
     await db.query('INSERT IGNORE INTO users (full_name, email, role, password_hash) VALUES (?, ?, ?, ?)', [
       name,
-      `${role}@dric.ucc.edu.gh`,
+      `${mailbox}@dric.ucc.edu.gh`,
       role,
       passwordHash,
     ])
@@ -695,7 +696,7 @@ async function main() {
     `Demo data loaded: ${FUNDERS.length} funders, ${INVESTIGATORS.length} investigators, ${PROJECTS.length} projects, ${REQUESTS.length} form requests.`,
   )
   console.log(
-    'Demo sign-ins (password Demo1234!): director@ / accountant@ / clerk@dric.ucc.edu.gh, ama.mensah@ucc.edu.gh',
+    'Demo sign-ins (password Demo1234!): director@ / accountant@ / grants@ / clerk@dric.ucc.edu.gh (assistant administrator), ama.mensah@ucc.edu.gh',
   )
   await db.end()
 }

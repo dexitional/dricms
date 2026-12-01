@@ -27,6 +27,7 @@ import { EmptyState, FunderLogo, Money, PageHeader, ProgressBar, StatusBadge } f
 import { AUDIT_ALL_ROLES, can } from '#/lib/permissions'
 import { useCan, useUser } from '#/components/admin/session'
 import { DashboardSkeleton } from '#/components/admin/skeletons'
+import { GhsLine } from '#/components/admin/ghs'
 
 export const Route = createFileRoute('/admin/')({ component: Dashboard })
 
@@ -114,9 +115,18 @@ function StaffDashboard({ data }: { data: Row }) {
   const fc: string = data.fundingCurrency
   const cc: string = data.claimCurrency
   const statusOrder = ['ONGOING', 'COMPLETED', 'CLOSED', 'SUSPENDED'] as const
-  const claimOrder = ['PENDING', 'PROCESSING', 'APPROVED', 'DECLINED'] as const
+  const claimOrder = [
+    'PENDING',
+    'PROCESSING',
+    'FINANCE_ADVICE',
+    'GRANT_ADVICE',
+    'ADMIN_ADVICE',
+    'APPROVED',
+    'DECLINED',
+  ] as const
   const claimCount = (s: string) => Number(data.claimsByStatus.find((r: Row) => r.status === s)?.count ?? 0)
   const claimTotal = (s: string) => Number(data.claimsByStatus.find((r: Row) => r.status === s)?.total ?? 0)
+  const claimTotalGhs = (s: string) => data.claimsByStatus.find((r: Row) => r.status === s)?.totalGhs ?? 0
   const otherCurrencies = (data.fundingByCurrency as Array<Row>).filter((r) => r.currency !== fc)
   return (
     <div className="space-y-4">
@@ -126,6 +136,20 @@ function StaffDashboard({ data }: { data: Row }) {
           icon={Wallet}
           label="Portfolio funding"
           value={money(k.funding, fc, { compact: true })}
+          ghs={
+            <>
+              {/* Every project, whatever its currency, at its remittances' rate. */}
+              <GhsLine currency={otherCurrencies.length ? 'ALL' : fc} value={k.fundingGhs} compact inverse />
+              {otherCurrencies.length > 0 && fc !== 'GHS' && (
+                <span className="block text-[0.68rem] text-white/60">whole portfolio in cedis</span>
+              )}
+              {Number(k.fundingUnrated) > 0 && (
+                <span className="block text-[0.68rem] text-white/60">
+                  {num(k.fundingUnrated, 0)} project{Number(k.fundingUnrated) === 1 ? '' : 's'} without a GHS rate yet
+                </span>
+              )}
+            </>
+          }
           sub={
             otherCurrencies.length
               ? `+ ${otherCurrencies.map((r) => money(r.total, r.currency, { compact: true })).join(' · ')}`
@@ -143,7 +167,8 @@ function StaffDashboard({ data }: { data: Row }) {
             icon={Banknote}
             label={`Disbursed ${new Date().getFullYear()}`}
             value={money(k.disbursedThisYear, cc, { compact: true })}
-            sub={`${money(k.disbursed, cc, { compact: true })} all time`}
+            ghs={<GhsLine currency={cc} value={k.disbursedThisYearGhs ?? 0} compact />}
+            sub={`${money(k.disbursed, cc, { compact: true })} all time${cc !== 'GHS' ? ` · ≈ ${money(k.disbursedGhs ?? 0, 'GHS', { compact: true })}` : ''}`}
           />
         ) : (
           <StatCard icon={Building2} label="Funders" value={num(k.funders, 0)} sub="funding bodies on record" />
@@ -153,7 +178,7 @@ function StaffDashboard({ data }: { data: Row }) {
             icon={HandCoins}
             label="Open claims"
             value={num(k.openClaims, 0)}
-            sub={seesRequests ? `${num(k.openRequests, 0)} form requests awaiting action` : 'pending or processing'}
+            sub={seesRequests ? `${num(k.openRequests, 0)} form requests awaiting action` : 'awaiting a decision'}
           />
         ) : (
           <StatCard
@@ -271,6 +296,7 @@ function StaffDashboard({ data }: { data: Row }) {
                     <span className="block font-mono text-sm font-semibold tabular-nums">
                       {money(claimTotal(s), cc)}
                     </span>
+                    <GhsLine currency={cc} value={claimTotalGhs(s)} />
                     <span className="text-xs text-muted-foreground">
                       {claimCount(s)} claim{claimCount(s) === 1 ? '' : 's'}
                     </span>
@@ -300,6 +326,13 @@ function StaffDashboard({ data }: { data: Row }) {
                     {money(p.budgeted, p.currency, { compact: true })} budgeted · award{' '}
                     {money(p.totalFunding, p.currency, { compact: true })}
                   </p>
+                  <GhsLine
+                    currency={p.currency}
+                    amount={p.spent}
+                    rate={p.ghsRate}
+                    compact
+                    className="mt-0.5"
+                  />
                 </Link>
               )
             })}
@@ -335,7 +368,7 @@ function StaffDashboard({ data }: { data: Row }) {
                       <Link
                         to="/admin/projects/$projectId"
                         params={{ projectId: String(p.id) }}
-                        search={{ tab: 'funds' }}
+                        search={{ tab: 'expenditure' }}
                         className="grid gap-x-6 gap-y-2 px-5 py-3.5 hover:bg-slate-50 sm:grid-cols-[minmax(0,1fr)_9rem]"
                       >
                         <span className="min-w-0">
@@ -352,6 +385,11 @@ function StaffDashboard({ data }: { data: Row }) {
                             amount={balance}
                             currency={p.currency}
                             className={balance < 0 ? 'font-semibold text-destructive' : 'font-semibold'}
+                          />
+                          <GhsLine
+                            currency={p.currency}
+                            value={Number(p.receivedGhs) - Number(p.disbursedGhs)}
+                            compact
                           />
                         </span>
                       </Link>
@@ -539,6 +577,7 @@ function StaffDashboard({ data }: { data: Row }) {
             icon={TrendingUp}
             label={`Approved claims (${cc})`}
             value={money(k.approvedClaims, cc, { compact: true })}
+            ghs={<GhsLine currency={cc} value={k.approvedClaimsGhs ?? 0} compact />}
             to="/admin/claims"
           />
         )}
@@ -552,11 +591,13 @@ function MiniStat({
   label,
   value,
   to,
+  ghs,
 }: {
   icon: typeof Users
   label: string
   value: React.ReactNode
   to: string
+  ghs?: React.ReactNode
 }) {
   return (
     <Link to={to} className="lift flex items-center gap-3 rounded-2xl border bg-white p-4">
@@ -565,6 +606,7 @@ function MiniStat({
       </span>
       <span>
         <span className="block text-lg leading-tight font-extrabold tabular-nums">{value}</span>
+        {ghs}
         <span className="text-xs text-muted-foreground">{label}</span>
       </span>
     </Link>
@@ -577,6 +619,13 @@ function InvestigatorDashboard({ data }: { data: Row }) {
   const currency = totals[0]?.currency ?? 'GHS'
   const sum = (key: string, filter?: (r: Row) => boolean) =>
     totals.filter((r) => r.currency === currency && (!filter || filter(r))).reduce((s, r) => s + Number(r[key] ?? 0), 0)
+  // Cedi totals: requests at their projects' latest remittance rate, payments at each tranche's own remittance rate.
+  const ghsSum = (key: string, filter?: (r: Row) => boolean) => {
+    const picked = totals.filter((r) => r.currency === currency && (!filter || filter(r)))
+    return picked.some((r) => r[key] == null && Number(r[key.replace('Ghs', '')]) > 0)
+      ? null
+      : picked.reduce((s, r) => s + Number(r[key] ?? 0), 0)
+  }
   return (
     <div className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -591,6 +640,7 @@ function InvestigatorDashboard({ data }: { data: Row }) {
           icon={HandCoins}
           label="Requested"
           value={money(sum('requested'), currency, { compact: true })}
+          ghs={<GhsLine currency={currency} value={ghsSum('requestedGhs')} compact />}
           sub={`${sum('count')} claims`}
         />
         <StatCard
@@ -601,12 +651,14 @@ function InvestigatorDashboard({ data }: { data: Row }) {
             currency,
             { compact: true },
           )}
+          ghs={<GhsLine currency={currency} value={ghsSum('requestedGhs', (r) => r.status === 'APPROVED')} compact />}
           sub="awaiting or paid in tranches"
         />
         <StatCard
           icon={Banknote}
           label="Received"
           value={money(sum('paid'), currency, { compact: true })}
+          ghs={<GhsLine currency={currency} value={ghsSum('paidGhs')} compact />}
           sub="paid out to date"
         />
       </div>
@@ -653,22 +705,32 @@ function InvestigatorDashboard({ data }: { data: Row }) {
                     <span className="text-muted-foreground">
                       {p.phasesCount} phase{p.phasesCount === 1 ? '' : 's'} · {used}% of budget used
                     </span>
-                    <Money amount={p.totalFunding} currency={p.currency} className="font-semibold" />
+                    <span className="text-right">
+                      <Money amount={p.totalFunding} currency={p.currency} className="font-semibold" />
+                      <GhsLine currency={p.currency} amount={p.totalFunding} rate={p.ghsRate} compact />
+                    </span>
                   </div>
                   <ProgressBar value={used} className="mt-2" />
                   <div className="mt-3 flex items-center justify-between rounded-xl bg-muted px-3 py-2 text-xs">
                     <span className="text-muted-foreground">
                       Closing balance · {money(p.received, p.currency, { compact: true })} received
                     </span>
-                    <Money
-                      amount={Number(p.received) - Number(p.disbursed)}
-                      currency={p.currency}
-                      className={
-                        Number(p.received) - Number(p.disbursed) < 0
-                          ? 'font-semibold text-destructive'
-                          : 'font-semibold text-slate-900'
-                      }
-                    />
+                    <span className="text-right">
+                      <Money
+                        amount={Number(p.received) - Number(p.disbursed)}
+                        currency={p.currency}
+                        className={
+                          Number(p.received) - Number(p.disbursed) < 0
+                            ? 'font-semibold text-destructive'
+                            : 'font-semibold text-slate-900'
+                        }
+                      />
+                      <GhsLine
+                        currency={p.currency}
+                        value={Number(p.receivedGhs) - Number(p.disbursedGhs)}
+                        compact
+                      />
+                    </span>
                   </div>
                 </Link>
               )

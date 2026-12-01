@@ -6,6 +6,7 @@
 //   /api/projects/:id/phases      create a phase   (+ /next: suggested number & balance b/f)
 //   /api/projects/:id/kickoff     kick-off meeting checklist
 //   /api/projects/:id/ledger      balance sheet: funder remittances in, tranches out
+//   /api/projects/:id/expenditure each remittance with the tranches paid from it
 //   /api/phases/:id               phase overview, update, delete
 //   /api/phases/:id/activities    create an activity
 //   /api/activities/:id           update, delete
@@ -20,6 +21,13 @@ import { audit } from '../lib/audit'
 import { exec, insert, like, one, paging, parseId, rows, scalar, update, withTransaction } from '../lib/db'
 import { AppError, notFound } from '../lib/errors'
 import { PROJECT_DISBURSED, PROJECT_RECEIVED, projectLedger } from '../lib/ledger'
+import {
+  PROJECT_DISBURSED_GHS,
+  PROJECT_RECEIVED_GHS,
+  expenditureByRemittance,
+  ledgerGhs,
+  projectGhsRate,
+} from '../lib/funds'
 import { retryOnDuplicate } from '../lib/refs'
 import { cleanHtml } from '../lib/rich-text'
 import { projectScope } from '../lib/scope'
@@ -101,7 +109,8 @@ export const projectsRoute = new Hono()
         `SELECT p.id, p.code, p.title, p.type, p.status, p.total_funding, p.currency, p.start_date, p.end_date,
                 f.name AS funder_name, f.logo_url AS funder_logo, ${PI_NAME} AS pi_name,
                 (SELECT COUNT(*) FROM phases ph WHERE ph.project_id = p.id) AS phases_count,
-                ${PROJECT_RECEIVED} AS received, ${PROJECT_DISBURSED} AS disbursed
+                ${PROJECT_RECEIVED} AS received, ${PROJECT_DISBURSED} AS disbursed, ${projectGhsRate()} AS ghs_rate,
+                ${PROJECT_RECEIVED_GHS} AS received_ghs, ${PROJECT_DISBURSED_GHS} AS disbursed_ghs
            ${from} ORDER BY p.created_at DESC LIMIT ? OFFSET ?`,
         [...params, limit, offset],
       ),
@@ -110,7 +119,9 @@ export const projectsRoute = new Hono()
     // Fund balances only for roles that see the funds ledger.
     const seesFunds = can(c.get('user').role, 'remittances')
     return c.json({
-      data: seesFunds ? data : data.map(({ received: _r, disbursed: _d, ...p }) => p),
+      data: seesFunds
+        ? data
+        : data.map(({ received: _r, disbursed: _d, receivedGhs: _rg, disbursedGhs: _dg, ...p }) => p),
       total,
       page,
       pageSize,
@@ -123,7 +134,8 @@ export const projectsRoute = new Hono()
       `SELECT p.*, co.name AS country, f.name AS funder_name, f.logo_url AS funder_logo, f.email AS funder_email,
               ${PI_NAME} AS pi_name, i.email AS pi_email, i.phone AS pi_phone, i.department AS pi_department,
               i.staff_no AS pi_staff_no, i.photo_url AS pi_photo_url,
-              EXISTS (SELECT 1 FROM kickoff_checklists k WHERE k.project_id = p.id) AS has_kickoff
+              EXISTS (SELECT 1 FROM kickoff_checklists k WHERE k.project_id = p.id) AS has_kickoff,
+              ${projectGhsRate()} AS ghs_rate
          FROM projects p
          LEFT JOIN countries co ON co.id = p.country_id
          LEFT JOIN funders f ON f.id = p.funder_id
@@ -265,7 +277,15 @@ export const projectsRoute = new Hono()
   .get('/:id/ledger', requirePermission('remittances', 'view'), async (c) => {
     const id = parseId(c.req.param('id'))
     await assertProjectAccess(c.get('user'), id)
-    return c.json(await projectLedger(id))
+    const [ledger, ghs] = await Promise.all([projectLedger(id), ledgerGhs(id)])
+    return c.json({ ...ledger, ghs })
+  })
+
+  // Expenditure by remittance: each remittance and the tranches paid from it.
+  .get('/:id/expenditure', requirePermission('remittances', 'view'), async (c) => {
+    const id = parseId(c.req.param('id'))
+    await assertProjectAccess(c.get('user'), id)
+    return c.json(await expenditureByRemittance(id))
   })
 
   // ----------------------------------------------------------- Kick-off checklist
@@ -316,7 +336,8 @@ export const phasesRoute = new Hono()
     const id = parseId(c.req.param('id'))
     await phaseProject(c.get('user'), id)
     const phase = await one(
-      `SELECT ph.*, p.title AS project_title, p.code AS project_code, p.currency, p.status AS project_status
+      `SELECT ph.*, p.title AS project_title, p.code AS project_code, p.currency, p.status AS project_status,
+              ${projectGhsRate()} AS ghs_rate
          FROM phases ph JOIN projects p ON p.id = ph.project_id WHERE ph.id = ?`,
       [id],
     )

@@ -6,7 +6,13 @@
 //
 //   /api/rates          list (latest per pair + history), create or replace
 //   /api/rates/lookup   rate between two currencies on a date
+//   /api/rates/pair     every entry for a pair (either way round), newest first
+//   /api/rates/bog      Bank of Ghana's interbank mid-rate between two currencies on a date
 //   /api/rates/:id      update, delete
+//
+// Remittances are tied to a register entry (their GHS rate). An entry in use
+// can't be deleted or have its currencies or rate changed; a new dated entry
+// is added instead.
 import { Hono } from 'hono'
 import { CURRENCIES } from '@dric/db/types'
 import { exchangeRateSchema } from '#/lib/schemas'
@@ -16,6 +22,7 @@ import { audit } from '../lib/audit'
 import { exec, insert, one, parseId, rows, update } from '../lib/db'
 import { AppError, notFound } from '../lib/errors'
 import { validate } from '../lib/validate'
+import { bogRate } from '../lib/bog'
 
 type RateRow = {
   id: number
@@ -58,6 +65,30 @@ export async function rateOn(from: string, to: string, on: string) {
   if (!entry) return null
   const rate = entry.baseCurrency === from ? entry.rate : 1 / entry.rate
   return { rate, effectiveDate: entry.effectiveDate, source: entry.source, entry }
+}
+
+async function tiedRemittances(id: number) {
+  return (await rows<{ reference: string }>('SELECT reference FROM remittances WHERE rate_id = ? ORDER BY id LIMIT 6', [id])).map(
+    (r) => r.reference,
+  )
+}
+
+/** A rate remittances are tied to keeps its pair and figure; the source and date may still be corrected. */
+async function assertNotTied(id: number, data: { baseCurrency: string; quoteCurrency: string; rate: number }) {
+  const current = await one<RateRow>('SELECT base_currency, quote_currency, rate FROM exchange_rates WHERE id = ?', [id])
+  if (!current) return
+  const same =
+    current.baseCurrency === data.baseCurrency &&
+    current.quoteCurrency === data.quoteCurrency &&
+    Math.abs(current.rate - data.rate) <= Math.abs(current.rate) * 1e-9
+  if (same) return
+  const tied = await tiedRemittances(id)
+  if (tied.length) {
+    throw new AppError(
+      `Remittance${tied.length === 1 ? '' : 's'} ${tied.join(', ')} ${tied.length === 1 ? 'is' : 'are'} tied to this rate, so it can't change. Add a new dated rate instead.`,
+      409,
+    )
+  }
 }
 
 export const ratesRoute = new Hono()
@@ -108,6 +139,29 @@ export const ratesRoute = new Hono()
     if (!found) return c.json({ rate: null })
     return c.json({ rate: found.rate, effectiveDate: found.effectiveDate, source: found.source })
   })
+  // Prefills the rate fields; the person still confirms (or changes) it.
+  .get('/bog', requireRoles(LOOKUP_ROLES), async (c) => {
+    const { from, to, on } = c.req.query()
+    if (!isCurrency(from) || !isCurrency(to)) throw new AppError('Choose two currencies.', 422)
+    const day = on && ISO_DATE.test(on) ? on : new Date().toISOString().slice(0, 10)
+    const result = await bogRate(from, to, day)
+    return c.json({ ...result, source: 'Bank of Ghana' })
+  })
+  .get('/pair', requireRoles(LOOKUP_ROLES), async (c) => {
+    const { a, b } = c.req.query()
+    if (!isCurrency(a) || !isCurrency(b) || a === b) throw new AppError('Choose two currencies.', 422)
+    return c.json(
+      await rows(
+        `SELECT r.id, r.base_currency, r.quote_currency, r.rate, r.effective_date, r.source,
+                (SELECT COUNT(*) FROM remittances x WHERE x.rate_id = r.id) AS remittances
+           FROM exchange_rates r
+          WHERE (r.base_currency = ? AND r.quote_currency = ?) OR (r.base_currency = ? AND r.quote_currency = ?)
+          ORDER BY r.effective_date DESC, r.id DESC
+          LIMIT 100`,
+        [a, b, b, a],
+      ),
+    )
+  })
   // Saving the same pair and date again replaces that day's rate, so a form
   // can offer "save this rate to the register" without creating duplicates.
   .post('/', requirePermission('rates', 'manage'), validate('json', exchangeRateSchema), async (c) => {
@@ -119,18 +173,24 @@ export const ratesRoute = new Hono()
     let id: number
     if (existing) {
       id = existing.id
+      await assertNotTied(id, data)
       await update('exchange_rates', id, { rate: data.rate, source: data.source })
       audit(c.get('user'), 'update', 'exchange_rate', id, `Set ${describe(data)}`)
     } else {
       id = await insert('exchange_rates', { ...data, createdBy: c.get('user').id })
       audit(c.get('user'), 'create', 'exchange_rate', id, `Added ${describe(data)}`)
     }
-    return c.json({ id }, existing ? 200 : 201)
+    const saved = await one<RateRow>(
+      'SELECT id, base_currency, quote_currency, rate, effective_date, source FROM exchange_rates WHERE id = ?',
+      [id],
+    )
+    return c.json({ ...saved, id }, existing ? 200 : 201)
   })
   .put('/:id', requirePermission('rates', 'manage'), validate('json', exchangeRateSchema), async (c) => {
     const id = parseId(c.req.param('id'))
     const data = c.req.valid('json')
     if (!(await one('SELECT id FROM exchange_rates WHERE id = ?', [id]))) throw notFound('Exchange rate')
+    await assertNotTied(id, data)
     const clash = await one<{ id: number }>(
       'SELECT id FROM exchange_rates WHERE base_currency = ? AND quote_currency = ? AND effective_date = ? AND id <> ?',
       [data.baseCurrency, data.quoteCurrency, data.effectiveDate, id],
@@ -152,6 +212,13 @@ export const ratesRoute = new Hono()
       [id],
     )
     if (!existing) throw notFound('Exchange rate')
+    const tied = await tiedRemittances(id)
+    if (tied.length) {
+      throw new AppError(
+        `This rate is tied to remittance${tied.length === 1 ? '' : 's'} ${tied.join(', ')}, so it can't be removed.`,
+        409,
+      )
+    }
     await exec('DELETE FROM exchange_rates WHERE id = ?', [id])
     audit(c.get('user'), 'delete', 'exchange_rate', id, `Removed ${describe(existing)}`)
     return c.json({ ok: true })

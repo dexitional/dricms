@@ -1,8 +1,11 @@
-// Tranche payments against approved claims. A tranche may be paid in a
-// different currency from the claim; conversion_rate turns it into the
-// claim's currency, and the converted total may never exceed the claim.
-// project_rate turns it into the project's currency so the tranche can be
-// charged against the project's balance sheet (lib/ledger.ts).
+// Tranche payments against approved claims, each paid out of one funder
+// remittance of the claim's project. A tranche may be paid in a different
+// currency from the claim; conversion_rate turns it into the claim's
+// currency, and the converted total may never exceed the claim. project_rate
+// turns it into the project's currency so the tranche can be charged against
+// the project's balance sheet (lib/ledger.ts) and its remittance. Both rates
+// come from the remittance whenever its rates cover the currencies
+// (lib/funds.ts), and the tranche may not exceed the remittance's net balance.
 //
 // Every tranche is then retired: the payee accounts for it line by line
 // against the phase's activities, uploading receipts for each line, and an
@@ -19,10 +22,12 @@ import type { SessionUser } from '#/server/session-core'
 import { RETIREMENT_REVIEW_ROLES } from '#/lib/permissions'
 import { paymentSchema, retirementReviewSchema, retirementSchema } from '#/lib/schemas'
 import { money } from '#/lib/format'
+import { trancheRates } from '#/lib/funds'
 import { assertRole, requirePermission } from '../lib/auth'
 import { audit } from '../lib/audit'
 import { exec, insert, like, one, paging, parseId, rows, scalar, update } from '../lib/db'
 import { AppError, notFound } from '../lib/errors'
+import { projectGhsRate, remittanceFunds } from '../lib/funds'
 import { RETIRED, RETIRE_PENDING, retirementState } from '../lib/ledger'
 import { paymentReference, retryOnDuplicate } from '../lib/refs'
 import { projectScope } from '../lib/scope'
@@ -54,22 +59,41 @@ async function checkBalance(data: z.output<typeof paymentSchema>, excludePayment
     currency: string
     reference: string
     paid: number
+    projectId: number
     projectCurrency: string
   }>(
-    `SELECT cl.status, cl.amount, cl.currency, cl.reference, p.currency AS project_currency,
+    `SELECT cl.status, cl.amount, cl.currency, cl.reference, p.id AS project_id, p.currency AS project_currency,
             COALESCE((SELECT SUM(pm.amount * pm.conversion_rate) FROM payments pm WHERE pm.claim_id = cl.id AND pm.id <> ?), 0) AS paid
        FROM claims cl JOIN phases ph ON ph.id = cl.phase_id JOIN projects p ON p.id = ph.project_id WHERE cl.id = ?`,
     [excludePaymentId, data.claimId],
   )
   if (!claim) throw notFound('Claim')
   if (claim.status !== 'APPROVED') throw new AppError('Payments can only be made against approved claims.', 409)
-  if (data.currency === claim.currency && data.conversionRate !== 1) {
+
+  const remittance = await remittanceFunds(data.remittanceId, excludePaymentId)
+  if (!remittance || remittance.projectId !== claim.projectId) {
+    throw new AppError("Choose a remittance received for this claim's project.", 422)
+  }
+  if (remittance.ghsRate == null) {
     throw new AppError(
-      `The tranche is in the claim's currency (${claim.currency}), so the conversion rate must be 1.`,
+      `Remittance ${remittance.reference} has no ${claim.projectCurrency}/GHS rate yet. Edit it to tie it to a rate from the register first.`,
+      409,
+    )
+  }
+
+  // The remittance's rates convert the tranche; only what they don't cover is typed.
+  const { conversionRate, projectRate } = trancheRates(remittance, data.currency, claim.currency, data)
+  if (!conversionRate) {
+    throw new AppError(`Give the rate from ${data.currency} to the claim's currency (${claim.currency}).`, 422)
+  }
+  if (!projectRate) {
+    throw new AppError(
+      `Give the rate from ${data.currency} to the project's currency (${claim.projectCurrency}) so the tranche can be charged to the project's balance.`,
       422,
     )
   }
-  const converted = data.amount * data.conversionRate
+
+  const converted = data.amount * conversionRate
   const balance = claim.amount - claim.paid
   if (converted > balance + TOLERANCE) {
     throw new AppError(
@@ -77,18 +101,14 @@ async function checkBalance(data: z.output<typeof paymentSchema>, excludePayment
       422,
     )
   }
-  // The rate into the project's currency follows from the other rates when
-  // either currency matches; otherwise the accountant must give it.
-  let projectRate = data.projectRate
-  if (data.currency === claim.projectCurrency) projectRate = 1
-  else if (claim.currency === claim.projectCurrency) projectRate = data.conversionRate
-  else if (!projectRate) {
+  const charged = data.amount * projectRate
+  if (charged > remittance.netBalance + TOLERANCE) {
     throw new AppError(
-      `Give the rate from ${data.currency} to the project's currency (${claim.projectCurrency}) so the tranche can be charged to the project's balance.`,
+      `This tranche (${money(charged, claim.projectCurrency)}) is more than the net balance of ${money(remittance.netBalance, claim.projectCurrency)} left on remittance ${remittance.reference}.`,
       422,
     )
   }
-  return { claim, projectRate }
+  return { claim, projectRate, conversionRate, remittance }
 }
 
 /** Loads a tranche the user may see, with what retiring it needs. */
@@ -169,6 +189,7 @@ export const paymentsRoute = new Hono()
       params.push(like(q.q), like(q.q), like(q.q), like(q.q), like(q.q))
     }
     if (q.claimId) (where.push('cl.id = ?'), params.push(Number(q.claimId)))
+    if (q.remittanceId) (where.push('pm.remittance_id = ?'), params.push(Number(q.remittanceId)))
     if (q.from) (where.push('pm.paid_at >= ?'), params.push(q.from))
     if (q.to) (where.push('pm.paid_at <= ?'), params.push(q.to))
     if (q.projectId) (where.push('p.id = ?'), params.push(Number(q.projectId)))
@@ -183,6 +204,7 @@ export const paymentsRoute = new Hono()
       rows(
         `SELECT pm.id, pm.reference, pm.description, pm.amount, pm.currency, pm.conversion_rate, pm.paid_at,
                 pm.amount * pm.conversion_rate AS converted, cl.id AS claim_id, cl.reference AS claim_reference,
+                pm.remittance_id, (SELECT r.reference FROM remittances r WHERE r.id = pm.remittance_id) AS remittance_reference,
                 cl.currency AS claim_currency, ph.phase_no, p.id AS project_id, p.title AS project_title, ${NAME} AS payee,
                 ${RETIRED} AS retired, ${RETIRE_PENDING} AS retire_pending
            ${from} ORDER BY pm.paid_at DESC, pm.id DESC LIMIT ? OFFSET ?`,
@@ -209,6 +231,8 @@ export const paymentsRoute = new Hono()
               cl.investigator_id AS claim_investigator_id, cl.phase_id,
               ph.phase_no, ph.title AS phase_title, p.id AS project_id, p.code AS project_code, p.title AS project_title,
               p.currency AS project_currency, f.name AS funder_name,
+              rm.reference AS remittance_reference, rm.received_at AS remittance_received_at, rm.ghs_rate AS remittance_ghs_rate,
+              ${projectGhsRate()} AS ghs_rate,
               ${NAME} AS payee, i.staff_no AS payee_staff_no, i.department AS payee_department, i.email AS payee_email,
               i.phone AS payee_phone, i.account_name, i.bank_name, i.account_no, i.bank_branch
          FROM payments pm
@@ -216,6 +240,7 @@ export const paymentsRoute = new Hono()
          JOIN phases ph ON ph.id = cl.phase_id
          JOIN projects p ON p.id = ph.project_id
          LEFT JOIN funders f ON f.id = p.funder_id
+         LEFT JOIN remittances rm ON rm.id = pm.remittance_id
          LEFT JOIN investigators i ON i.id = COALESCE(cl.investigator_id, p.pi_id)
          LEFT JOIN users u ON u.id = pm.created_by
         WHERE pm.id = ? AND ${scope.sql}`,
@@ -252,11 +277,17 @@ export const paymentsRoute = new Hono()
   })
   .post('/', requirePermission('payments', 'manage'), validate('json', paymentSchema), async (c) => {
     const data = c.req.valid('json')
-    const { claim, projectRate } = await checkBalance(data)
+    const { claim, projectRate, conversionRate, remittance } = await checkBalance(data)
     const result = await retryOnDuplicate(async () => {
       const reference = paymentReference()
       return {
-        id: await insert('payments', { ...data, projectRate, reference, createdBy: c.get('user').id }),
+        id: await insert('payments', {
+          ...data,
+          conversionRate,
+          projectRate,
+          reference,
+          createdBy: c.get('user').id,
+        }),
         reference,
       }
     })
@@ -265,7 +296,7 @@ export const paymentsRoute = new Hono()
       'create',
       'payment',
       result.id,
-      `Paid tranche ${result.reference} of ${money(data.amount, data.currency)} on ${claim.reference}`,
+      `Paid tranche ${result.reference} of ${money(data.amount, data.currency)} on ${claim.reference} from remittance ${remittance.reference}`,
     )
     return c.json(result, 201)
   })
@@ -277,7 +308,7 @@ export const paymentsRoute = new Hono()
     )
     if (!existing) throw notFound('Payment')
     const data = c.req.valid('json')
-    const { projectRate } = await checkBalance(data, id)
+    const { projectRate, conversionRate } = await checkBalance(data, id)
     // Receipts are in the tranche's currency and against its claim's phase.
     const retired = await retiredOn(id)
     if (retired > 0) {
@@ -291,7 +322,7 @@ export const paymentsRoute = new Hono()
         )
       }
     }
-    await update('payments', id, { ...data, projectRate })
+    await update('payments', id, { ...data, conversionRate, projectRate })
     audit(c.get('user'), 'update', 'payment', id, `Updated tranche ${existing.reference}`)
     return c.json({ id })
   })

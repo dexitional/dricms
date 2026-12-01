@@ -17,6 +17,7 @@ import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminAccountRouteImport } from './routes/admin/account'
 import { Route as AdminActivityRouteImport } from './routes/admin/activity'
 import { Route as AdminRatesRouteImport } from './routes/admin/rates'
+import { Route as AdminReportsRouteImport } from './routes/admin/reports'
 import { Route as AdminUsersRouteImport } from './routes/admin/users'
 import { Route as ApiSplatRouteImport } from './routes/api/$'
 import { Route as FormsSlugRouteImport } from './routes/forms/$slug'
@@ -38,11 +39,15 @@ import { Route as AdminRemittancesNewRouteImport } from './routes/admin/remittan
 import { Route as AdminRequestsIndexRouteImport } from './routes/admin/requests/index'
 import { Route as AdminRequestsRequestIdRouteImport } from './routes/admin/requests/$requestId'
 import { Route as PrintClaimClaimIdRouteImport } from './routes/print/claim.$claimId'
+import { Route as PrintExpenditureProjectIdRouteImport } from './routes/print/expenditure.$projectId'
 import { Route as PrintKickoffProjectIdRouteImport } from './routes/print/kickoff.$projectId'
 import { Route as PrintLedgerProjectIdRouteImport } from './routes/print/ledger.$projectId'
 import { Route as PrintPaymentPaymentIdRouteImport } from './routes/print/payment.$paymentId'
+import { Route as PrintRemittanceExpenditureProjectIdRouteImport } from './routes/print/remittance-expenditure.$projectId'
+import { Route as PrintRemittanceRemittanceIdRouteImport } from './routes/print/remittance.$remittanceId'
 import { Route as PrintRequestReferenceRouteImport } from './routes/print/request.$reference'
 import { Route as PrintRetirementPaymentIdRouteImport } from './routes/print/retirement.$paymentId'
+import { Route as PrintStatementProjectIdRouteImport } from './routes/print/statement.$projectId'
 import { Route as AdminClaimsClaimIdIndexRouteImport } from './routes/admin/claims/$claimId/index'
 import { Route as AdminClaimsClaimIdEditRouteImport } from './routes/admin/claims/$claimId/edit'
 import { Route as AdminFundersFunderIdIndexRouteImport } from './routes/admin/funders/$funderId/index'
@@ -101,6 +106,11 @@ const AdminActivityRoute = AdminActivityRouteImport.update({
 const AdminRatesRoute = AdminRatesRouteImport.update({
   id: '/rates',
   path: '/rates',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminReportsRoute = AdminReportsRouteImport.update({
+  id: '/reports',
+  path: '/reports',
   getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminUsersRoute = AdminUsersRouteImport.update({
@@ -208,6 +218,12 @@ const PrintClaimClaimIdRoute = PrintClaimClaimIdRouteImport.update({
   path: '/print/claim/$claimId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PrintExpenditureProjectIdRoute =
+  PrintExpenditureProjectIdRouteImport.update({
+    id: '/print/expenditure/$projectId',
+    path: '/print/expenditure/$projectId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const PrintKickoffProjectIdRoute = PrintKickoffProjectIdRouteImport.update({
   id: '/print/kickoff/$projectId',
   path: '/print/kickoff/$projectId',
@@ -223,6 +239,18 @@ const PrintPaymentPaymentIdRoute = PrintPaymentPaymentIdRouteImport.update({
   path: '/print/payment/$paymentId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PrintRemittanceExpenditureProjectIdRoute =
+  PrintRemittanceExpenditureProjectIdRouteImport.update({
+    id: '/print/remittance-expenditure/$projectId',
+    path: '/print/remittance-expenditure/$projectId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const PrintRemittanceRemittanceIdRoute =
+  PrintRemittanceRemittanceIdRouteImport.update({
+    id: '/print/remittance/$remittanceId',
+    path: '/print/remittance/$remittanceId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const PrintRequestReferenceRoute = PrintRequestReferenceRouteImport.update({
   id: '/print/request/$reference',
   path: '/print/request/$reference',
@@ -234,6 +262,11 @@ const PrintRetirementPaymentIdRoute =
     path: '/print/retirement/$paymentId',
     getParentRoute: () => rootRouteImport,
   } as any)
+const PrintStatementProjectIdRoute = PrintStatementProjectIdRouteImport.update({
+  id: '/print/statement/$projectId',
+  path: '/print/statement/$projectId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdminClaimsClaimIdIndexRoute = AdminClaimsClaimIdIndexRouteImport.update({
   id: '/claims/$claimId/',
   path: '/claims/$claimId/',
@@ -353,6 +386,7 @@ export interface FileRoutesByFullPath {
   '/admin/account': typeof AdminAccountRoute
   '/admin/activity': typeof AdminActivityRoute
   '/admin/rates': typeof AdminRatesRoute
+  '/admin/reports': typeof AdminReportsRoute
   '/admin/users': typeof AdminUsersRoute
   '/api/$': typeof ApiSplatRoute
   '/forms/$slug': typeof FormsSlugRoute
@@ -367,11 +401,15 @@ export interface FileRoutesByFullPath {
   '/admin/remittances/new': typeof AdminRemittancesNewRoute
   '/admin/requests/$requestId': typeof AdminRequestsRequestIdRoute
   '/print/claim/$claimId': typeof PrintClaimClaimIdRoute
+  '/print/expenditure/$projectId': typeof PrintExpenditureProjectIdRoute
   '/print/kickoff/$projectId': typeof PrintKickoffProjectIdRoute
   '/print/ledger/$projectId': typeof PrintLedgerProjectIdRoute
   '/print/payment/$paymentId': typeof PrintPaymentPaymentIdRoute
+  '/print/remittance-expenditure/$projectId': typeof PrintRemittanceExpenditureProjectIdRoute
+  '/print/remittance/$remittanceId': typeof PrintRemittanceRemittanceIdRoute
   '/print/request/$reference': typeof PrintRequestReferenceRoute
   '/print/retirement/$paymentId': typeof PrintRetirementPaymentIdRoute
+  '/print/statement/$projectId': typeof PrintStatementProjectIdRoute
   '/admin/claims/': typeof AdminClaimsIndexRoute
   '/admin/funders/': typeof AdminFundersIndexRoute
   '/admin/investigators/': typeof AdminInvestigatorsIndexRoute
@@ -407,6 +445,7 @@ export interface FileRoutesByTo {
   '/admin/account': typeof AdminAccountRoute
   '/admin/activity': typeof AdminActivityRoute
   '/admin/rates': typeof AdminRatesRoute
+  '/admin/reports': typeof AdminReportsRoute
   '/admin/users': typeof AdminUsersRoute
   '/api/$': typeof ApiSplatRoute
   '/forms/$slug': typeof FormsSlugRoute
@@ -421,11 +460,15 @@ export interface FileRoutesByTo {
   '/admin/remittances/new': typeof AdminRemittancesNewRoute
   '/admin/requests/$requestId': typeof AdminRequestsRequestIdRoute
   '/print/claim/$claimId': typeof PrintClaimClaimIdRoute
+  '/print/expenditure/$projectId': typeof PrintExpenditureProjectIdRoute
   '/print/kickoff/$projectId': typeof PrintKickoffProjectIdRoute
   '/print/ledger/$projectId': typeof PrintLedgerProjectIdRoute
   '/print/payment/$paymentId': typeof PrintPaymentPaymentIdRoute
+  '/print/remittance-expenditure/$projectId': typeof PrintRemittanceExpenditureProjectIdRoute
+  '/print/remittance/$remittanceId': typeof PrintRemittanceRemittanceIdRoute
   '/print/request/$reference': typeof PrintRequestReferenceRoute
   '/print/retirement/$paymentId': typeof PrintRetirementPaymentIdRoute
+  '/print/statement/$projectId': typeof PrintStatementProjectIdRoute
   '/admin/claims': typeof AdminClaimsIndexRoute
   '/admin/funders': typeof AdminFundersIndexRoute
   '/admin/investigators': typeof AdminInvestigatorsIndexRoute
@@ -463,6 +506,7 @@ export interface FileRoutesById {
   '/admin/account': typeof AdminAccountRoute
   '/admin/activity': typeof AdminActivityRoute
   '/admin/rates': typeof AdminRatesRoute
+  '/admin/reports': typeof AdminReportsRoute
   '/admin/users': typeof AdminUsersRoute
   '/api/$': typeof ApiSplatRoute
   '/forms/$slug': typeof FormsSlugRoute
@@ -477,11 +521,15 @@ export interface FileRoutesById {
   '/admin/remittances/new': typeof AdminRemittancesNewRoute
   '/admin/requests/$requestId': typeof AdminRequestsRequestIdRoute
   '/print/claim/$claimId': typeof PrintClaimClaimIdRoute
+  '/print/expenditure/$projectId': typeof PrintExpenditureProjectIdRoute
   '/print/kickoff/$projectId': typeof PrintKickoffProjectIdRoute
   '/print/ledger/$projectId': typeof PrintLedgerProjectIdRoute
   '/print/payment/$paymentId': typeof PrintPaymentPaymentIdRoute
+  '/print/remittance-expenditure/$projectId': typeof PrintRemittanceExpenditureProjectIdRoute
+  '/print/remittance/$remittanceId': typeof PrintRemittanceRemittanceIdRoute
   '/print/request/$reference': typeof PrintRequestReferenceRoute
   '/print/retirement/$paymentId': typeof PrintRetirementPaymentIdRoute
+  '/print/statement/$projectId': typeof PrintStatementProjectIdRoute
   '/admin/claims/': typeof AdminClaimsIndexRoute
   '/admin/funders/': typeof AdminFundersIndexRoute
   '/admin/investigators/': typeof AdminInvestigatorsIndexRoute
@@ -520,6 +568,7 @@ export interface FileRouteTypes {
     | '/admin/account'
     | '/admin/activity'
     | '/admin/rates'
+    | '/admin/reports'
     | '/admin/users'
     | '/api/$'
     | '/forms/$slug'
@@ -534,11 +583,15 @@ export interface FileRouteTypes {
     | '/admin/remittances/new'
     | '/admin/requests/$requestId'
     | '/print/claim/$claimId'
+    | '/print/expenditure/$projectId'
     | '/print/kickoff/$projectId'
     | '/print/ledger/$projectId'
     | '/print/payment/$paymentId'
+    | '/print/remittance-expenditure/$projectId'
+    | '/print/remittance/$remittanceId'
     | '/print/request/$reference'
     | '/print/retirement/$paymentId'
+    | '/print/statement/$projectId'
     | '/admin/claims/'
     | '/admin/funders/'
     | '/admin/investigators/'
@@ -574,6 +627,7 @@ export interface FileRouteTypes {
     | '/admin/account'
     | '/admin/activity'
     | '/admin/rates'
+    | '/admin/reports'
     | '/admin/users'
     | '/api/$'
     | '/forms/$slug'
@@ -588,11 +642,15 @@ export interface FileRouteTypes {
     | '/admin/remittances/new'
     | '/admin/requests/$requestId'
     | '/print/claim/$claimId'
+    | '/print/expenditure/$projectId'
     | '/print/kickoff/$projectId'
     | '/print/ledger/$projectId'
     | '/print/payment/$paymentId'
+    | '/print/remittance-expenditure/$projectId'
+    | '/print/remittance/$remittanceId'
     | '/print/request/$reference'
     | '/print/retirement/$paymentId'
+    | '/print/statement/$projectId'
     | '/admin/claims'
     | '/admin/funders'
     | '/admin/investigators'
@@ -629,6 +687,7 @@ export interface FileRouteTypes {
     | '/admin/account'
     | '/admin/activity'
     | '/admin/rates'
+    | '/admin/reports'
     | '/admin/users'
     | '/api/$'
     | '/forms/$slug'
@@ -643,11 +702,15 @@ export interface FileRouteTypes {
     | '/admin/remittances/new'
     | '/admin/requests/$requestId'
     | '/print/claim/$claimId'
+    | '/print/expenditure/$projectId'
     | '/print/kickoff/$projectId'
     | '/print/ledger/$projectId'
     | '/print/payment/$paymentId'
+    | '/print/remittance-expenditure/$projectId'
+    | '/print/remittance/$remittanceId'
     | '/print/request/$reference'
     | '/print/retirement/$paymentId'
+    | '/print/statement/$projectId'
     | '/admin/claims/'
     | '/admin/funders/'
     | '/admin/investigators/'
@@ -686,11 +749,15 @@ export interface RootRouteChildren {
   FormsSlugRoute: typeof FormsSlugRoute
   SubmittedReferenceRoute: typeof SubmittedReferenceRoute
   PrintClaimClaimIdRoute: typeof PrintClaimClaimIdRoute
+  PrintExpenditureProjectIdRoute: typeof PrintExpenditureProjectIdRoute
   PrintKickoffProjectIdRoute: typeof PrintKickoffProjectIdRoute
   PrintLedgerProjectIdRoute: typeof PrintLedgerProjectIdRoute
   PrintPaymentPaymentIdRoute: typeof PrintPaymentPaymentIdRoute
+  PrintRemittanceExpenditureProjectIdRoute: typeof PrintRemittanceExpenditureProjectIdRoute
+  PrintRemittanceRemittanceIdRoute: typeof PrintRemittanceRemittanceIdRoute
   PrintRequestReferenceRoute: typeof PrintRequestReferenceRoute
   PrintRetirementPaymentIdRoute: typeof PrintRetirementPaymentIdRoute
+  PrintStatementProjectIdRoute: typeof PrintStatementProjectIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -749,6 +816,13 @@ declare module '@tanstack/react-router' {
       path: '/rates'
       fullPath: '/admin/rates'
       preLoaderRoute: typeof AdminRatesRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/reports': {
+      id: '/admin/reports'
+      path: '/reports'
+      fullPath: '/admin/reports'
+      preLoaderRoute: typeof AdminReportsRouteImport
       parentRoute: typeof AdminRouteRoute
     }
     '/admin/users': {
@@ -898,6 +972,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PrintClaimClaimIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/print/expenditure/$projectId': {
+      id: '/print/expenditure/$projectId'
+      path: '/print/expenditure/$projectId'
+      fullPath: '/print/expenditure/$projectId'
+      preLoaderRoute: typeof PrintExpenditureProjectIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/print/kickoff/$projectId': {
       id: '/print/kickoff/$projectId'
       path: '/print/kickoff/$projectId'
@@ -919,6 +1000,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PrintPaymentPaymentIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/print/remittance-expenditure/$projectId': {
+      id: '/print/remittance-expenditure/$projectId'
+      path: '/print/remittance-expenditure/$projectId'
+      fullPath: '/print/remittance-expenditure/$projectId'
+      preLoaderRoute: typeof PrintRemittanceExpenditureProjectIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/print/remittance/$remittanceId': {
+      id: '/print/remittance/$remittanceId'
+      path: '/print/remittance/$remittanceId'
+      fullPath: '/print/remittance/$remittanceId'
+      preLoaderRoute: typeof PrintRemittanceRemittanceIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/print/request/$reference': {
       id: '/print/request/$reference'
       path: '/print/request/$reference'
@@ -931,6 +1026,13 @@ declare module '@tanstack/react-router' {
       path: '/print/retirement/$paymentId'
       fullPath: '/print/retirement/$paymentId'
       preLoaderRoute: typeof PrintRetirementPaymentIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/print/statement/$projectId': {
+      id: '/print/statement/$projectId'
+      path: '/print/statement/$projectId'
+      fullPath: '/print/statement/$projectId'
+      preLoaderRoute: typeof PrintStatementProjectIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/claims/$claimId/': {
@@ -1073,6 +1175,7 @@ interface AdminRouteRouteChildren {
   AdminAccountRoute: typeof AdminAccountRoute
   AdminActivityRoute: typeof AdminActivityRoute
   AdminRatesRoute: typeof AdminRatesRoute
+  AdminReportsRoute: typeof AdminReportsRoute
   AdminUsersRoute: typeof AdminUsersRoute
   AdminIndexRoute: typeof AdminIndexRoute
   AdminClaimsNewRoute: typeof AdminClaimsNewRoute
@@ -1116,6 +1219,7 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminAccountRoute: AdminAccountRoute,
   AdminActivityRoute: AdminActivityRoute,
   AdminRatesRoute: AdminRatesRoute,
+  AdminReportsRoute: AdminReportsRoute,
   AdminUsersRoute: AdminUsersRoute,
   AdminIndexRoute: AdminIndexRoute,
   AdminClaimsNewRoute: AdminClaimsNewRoute,
@@ -1172,11 +1276,16 @@ const rootRouteChildren: RootRouteChildren = {
   FormsSlugRoute: FormsSlugRoute,
   SubmittedReferenceRoute: SubmittedReferenceRoute,
   PrintClaimClaimIdRoute: PrintClaimClaimIdRoute,
+  PrintExpenditureProjectIdRoute: PrintExpenditureProjectIdRoute,
   PrintKickoffProjectIdRoute: PrintKickoffProjectIdRoute,
   PrintLedgerProjectIdRoute: PrintLedgerProjectIdRoute,
   PrintPaymentPaymentIdRoute: PrintPaymentPaymentIdRoute,
+  PrintRemittanceExpenditureProjectIdRoute:
+    PrintRemittanceExpenditureProjectIdRoute,
+  PrintRemittanceRemittanceIdRoute: PrintRemittanceRemittanceIdRoute,
   PrintRequestReferenceRoute: PrintRequestReferenceRoute,
   PrintRetirementPaymentIdRoute: PrintRetirementPaymentIdRoute,
+  PrintStatementProjectIdRoute: PrintStatementProjectIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -1,5 +1,6 @@
 import type { Context, Next } from 'hono'
 import { getCookie } from 'hono/cookie'
+import { USER_ROLES } from '@dric/db'
 import type { UserRole } from '@dric/db'
 import { rolesWith } from '#/lib/permissions'
 import type { Access, Module } from '#/lib/permissions'
@@ -29,7 +30,7 @@ export function requireRoles(allowed: ReadonlyArray<UserRole>) {
   }
 }
 
-export const requireUser = requireRoles(['administrator', 'director', 'accountant', 'clerk', 'investigator'])
+export const requireUser = requireRoles(USER_ROLES)
 
 /** Guards a route by the role matrix in lib/permissions.ts. */
 export function requirePermission(module: Module, level: Access) {

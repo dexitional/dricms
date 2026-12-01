@@ -91,6 +91,14 @@ function PrintPayment() {
                   <Value>{Number(p.conversionRate).toLocaleString('en-GB', { maximumFractionDigits: 6 })}</Value>
                 </td>
               </tr>
+              {p.remittanceReference && (
+                <tr>
+                  <td className="cell">Paid from Funder Remittance</td>
+                  <td className="cell text-right">
+                    <Value>{`${p.remittanceReference} (received ${date(p.remittanceReceivedAt, 'short')})`}</Value>
+                  </td>
+                </tr>
+              )}
               <tr>
                 <td className="cell font-bold">Amount in Claim Currency</td>
                 <td className="cell text-right font-bold">

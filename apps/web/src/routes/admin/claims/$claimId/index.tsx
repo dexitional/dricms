@@ -17,6 +17,9 @@ import { AttachmentList } from '#/components/admin/file-upload'
 import { useConfirm } from '#/components/admin/confirm'
 import { useCan, useUser } from '#/components/admin/session'
 import { DetailSkeleton } from '#/components/admin/skeletons'
+import { AdvicePanel, AdviceRequestBanner, adviceRemarkPlaceholder } from '#/components/admin/claim-advice'
+import { RemittanceHistoryButton } from '#/components/admin/remittance-history'
+import { GhsLine } from '#/components/admin/ghs'
 
 export const Route = createFileRoute('/admin/claims/$claimId/')({ component: ClaimPage })
 
@@ -107,21 +110,31 @@ function ClaimPage() {
           </>
         }
       />
+      <AdviceRequestBanner claim={c} />
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="rounded-2xl border border-primary bg-primary p-4 text-white">
               <p className="eyebrow text-white/60">Requested</p>
               <p className="mt-1.5 font-mono text-lg font-semibold">{money(c.amount, c.currency)}</p>
+              <GhsLine currency={c.currency} amount={c.amount} rate={c.ghsRate} projectCurrency={c.projectCurrency} inverse />
             </div>
             <div className="rounded-2xl border bg-white p-4">
               <p className="eyebrow">Paid ({(c.payments as Array<Row>).length} tranches)</p>
               <p className="mt-1.5 font-mono text-lg font-semibold">{money(c.paid, c.currency)}</p>
+              {/* Each tranche at the rate of the remittance it was paid from. */}
+              <GhsLine currency={c.currency} value={c.paidGhs ?? 0} />
               <ProgressBar value={percent(c.paid, c.amount)} tone="success" className="mt-2" />
             </div>
             <div className="rounded-2xl border bg-white p-4">
               <p className="eyebrow">Outstanding</p>
               <p className="mt-1.5 font-mono text-lg font-semibold">{money(c.balance, c.currency)}</p>
+              <GhsLine
+                currency={c.currency}
+                amount={c.balance}
+                rate={c.ghsRate}
+                projectCurrency={c.projectCurrency}
+              />
             </div>
           </div>
           <Card>
@@ -230,6 +243,18 @@ function ClaimPage() {
                   cell: (p: Row) => <StatusBadge status={p.retirement} label={RETIREMENT_STATE_LABELS[p.retirement]} />,
                 },
                 { header: 'Description', cell: (p: Row) => <span className="text-xs">{p.description ?? '—'}</span> },
+                {
+                  header: 'From remittance',
+                  cell: (p: Row) =>
+                    p.remittanceId ? (
+                      <span className="flex items-center gap-1">
+                        <span className="font-mono text-xs">{p.remittanceReference}</span>
+                        <RemittanceHistoryButton id={p.remittanceId} label="" />
+                      </span>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">—</span>
+                    ),
+                },
                 { header: 'Date issued', cell: (p: Row) => date(p.paidAt) },
                 {
                   header: 'Amount',
@@ -284,8 +309,10 @@ function ClaimPage() {
             statusRoles={CLAIM_STATUS_ROLES}
             receiptRoles={CLAIM_RECEIPT_ROLES}
             showVc
+            statusRemark={{ placeholder: adviceRemarkPlaceholder }}
             onSaved={() => void refresh()}
           />
+          <AdvicePanel claim={c} onSaved={() => void refresh()} />
           <Card>
             <CardHeader title="Principal investigator / lead consultant" />
             <CardBody>
