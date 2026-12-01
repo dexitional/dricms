@@ -6,9 +6,21 @@ import { requirePermission } from '../lib/auth'
 import { one, rows, scalar } from '../lib/db'
 import { PROJECT_DISBURSED, PROJECT_RECEIVED, RETIRED, RETIRE_PENDING } from '../lib/ledger'
 import { projectScope } from '../lib/scope'
+import {
+  PROJECT_DISBURSED_GHS,
+  PROJECT_RECEIVED_GHS,
+  amountGhs,
+  paymentGhs,
+  projectGhsRate,
+} from '../lib/funds'
 
 const NAME = `TRIM(CONCAT_WS(' ', i.title, i.first_name, i.last_name))`
 const PAID = 'COALESCE((SELECT SUM(pm.amount * pm.conversion_rate) FROM payments pm WHERE pm.claim_id = cl.id), 0)'
+const PAID_GHS = `COALESCE((SELECT SUM(${paymentGhs('pg', 'pp')}) FROM payments pg JOIN claims cg ON cg.id = pg.claim_id
+  JOIN phases phg ON phg.id = cg.phase_id JOIN projects pp ON pp.id = phg.project_id
+  WHERE pg.claim_id = cl.id AND pg.project_rate IS NOT NULL), 0)`
+/** Tranches joined to their claim `cl` and project `p`. */
+const PAYMENTS_FROM = 'FROM payments pm JOIN claims cl ON cl.id = pm.claim_id JOIN phases ph ON ph.id = cl.phase_id JOIN projects p ON p.id = ph.project_id'
 
 /** The currency most of the money is in — charts can't mix currencies. */
 async function mainCurrency(sql: string, params: Array<unknown> = []) {
@@ -48,14 +60,22 @@ async function staffDashboard(user: SessionUser) {
                 (SELECT COUNT(*) FROM funders) AS funders,
                 (SELECT COUNT(*) FROM investigators WHERE is_active = 1) AS investigators,
                 (SELECT COUNT(*) FROM personnel WHERE is_active = 1) AS personnel,
-                (SELECT COUNT(*) FROM claims WHERE status IN ('PENDING','PROCESSING')) AS open_claims,
+                (SELECT COUNT(*) FROM claims WHERE status NOT IN ('APPROVED','DECLINED')) AS open_claims,
                 (SELECT COUNT(*) FROM requests WHERE status IN ('SUBMITTED','RECEIVED','UNDER_REVIEW')) AS open_requests,
                 (SELECT COALESCE(SUM(total_funding), 0) FROM projects WHERE currency = ?) AS funding,
                 (SELECT COALESCE(SUM(cl.amount), 0) FROM claims cl WHERE cl.status = 'APPROVED' AND cl.currency = ?) AS approved_claims,
                 (SELECT COALESCE(SUM(pm.amount * pm.conversion_rate), 0) FROM payments pm JOIN claims cl ON cl.id = pm.claim_id WHERE cl.currency = ?) AS disbursed,
                 (SELECT COALESCE(SUM(pm.amount * pm.conversion_rate), 0) FROM payments pm JOIN claims cl ON cl.id = pm.claim_id
-                  WHERE cl.currency = ? AND YEAR(pm.paid_at) = YEAR(CURDATE())) AS disbursed_this_year`,
-      [fundingCurrency, claimCurrency, claimCurrency, claimCurrency],
+                  WHERE cl.currency = ? AND YEAR(pm.paid_at) = YEAR(CURDATE())) AS disbursed_this_year,
+                -- Cedi equivalents, at the rates of the projects' remittances.
+                (SELECT SUM(p.total_funding * ${projectGhsRate()}) FROM projects p) AS funding_ghs,
+                (SELECT COUNT(*) FROM projects p WHERE ${projectGhsRate()} IS NULL) AS funding_unrated,
+                (SELECT SUM(${amountGhs('cl.amount', 'cl.currency')}) FROM claims cl JOIN phases ph ON ph.id = cl.phase_id
+                   JOIN projects p ON p.id = ph.project_id WHERE cl.status = 'APPROVED' AND cl.currency = ?) AS approved_claims_ghs,
+                (SELECT SUM(${paymentGhs()}) ${PAYMENTS_FROM} WHERE cl.currency = ? AND pm.project_rate IS NOT NULL) AS disbursed_ghs,
+                (SELECT SUM(${paymentGhs()}) ${PAYMENTS_FROM} WHERE cl.currency = ? AND pm.project_rate IS NOT NULL
+                   AND YEAR(pm.paid_at) = YEAR(CURDATE())) AS disbursed_this_year_ghs`,
+      [fundingCurrency, claimCurrency, claimCurrency, claimCurrency, claimCurrency, claimCurrency, claimCurrency],
     ),
     rows(
       'SELECT currency, SUM(total_funding) AS total, COUNT(*) AS count FROM projects GROUP BY currency ORDER BY total DESC',
@@ -68,9 +88,12 @@ async function staffDashboard(user: SessionUser) {
     ),
     rows('SELECT status, COUNT(*) AS count FROM projects GROUP BY status'),
     rows('SELECT type, COUNT(*) AS count, SUM(total_funding) AS total FROM projects GROUP BY type'),
-    rows(`SELECT status, COUNT(*) AS count, SUM(amount) AS total FROM claims WHERE currency = ? GROUP BY status`, [
-      claimCurrency,
-    ]),
+    rows(
+      `SELECT cl.status, COUNT(*) AS count, SUM(cl.amount) AS total, SUM(${amountGhs('cl.amount', 'cl.currency')}) AS total_ghs
+         FROM claims cl JOIN phases ph ON ph.id = cl.phase_id JOIN projects p ON p.id = ph.project_id
+        WHERE cl.currency = ? GROUP BY cl.status`,
+      [claimCurrency],
+    ),
     rows(
       `SELECT DATE_FORMAT(pm.paid_at, '%Y-%m') AS month, SUM(pm.amount * pm.conversion_rate) AS total, COUNT(*) AS count
            FROM payments pm JOIN claims cl ON cl.id = pm.claim_id
@@ -103,7 +126,7 @@ async function staffDashboard(user: SessionUser) {
       ownActivity ? [user.id] : [],
     ),
     rows(
-      `SELECT p.id, p.code, p.title, p.total_funding, p.currency,
+      `SELECT p.id, p.code, p.title, p.total_funding, p.currency, ${projectGhsRate()} AS ghs_rate,
                 COALESCE((SELECT SUM(ph.spent) FROM phases ph WHERE ph.project_id = p.id), 0) AS spent,
                 COALESCE((SELECT SUM(ph.budget) FROM phases ph WHERE ph.project_id = p.id), 0) AS budgeted
            FROM projects p WHERE p.status = 'ONGOING' AND p.currency = ?
@@ -114,7 +137,8 @@ async function staffDashboard(user: SessionUser) {
     rows(
       `SELECT * FROM (
          SELECT p.id, p.code, p.title, p.currency, p.total_funding, ${PROJECT_RECEIVED} AS received,
-                ${PROJECT_DISBURSED} AS disbursed
+                ${PROJECT_DISBURSED} AS disbursed, ${PROJECT_RECEIVED_GHS} AS received_ghs,
+                ${PROJECT_DISBURSED_GHS} AS disbursed_ghs, ${projectGhsRate()} AS ghs_rate
            FROM projects p WHERE p.status = 'ONGOING') x
         WHERE x.received > 0 ORDER BY x.received DESC LIMIT 6`,
     ),
@@ -139,7 +163,8 @@ async function staffDashboard(user: SessionUser) {
   }
   const k: Record<string, unknown> = { ...kpis }
   if (!sees.claims) (delete k.openClaims, delete k.approvedClaims)
-  if (!sees.payments) (delete k.disbursed, delete k.disbursedThisYear)
+  if (!sees.claims) delete k.approvedClaimsGhs
+  if (!sees.payments) (delete k.disbursed, delete k.disbursedThisYear, delete k.disbursedGhs, delete k.disbursedThisYearGhs)
   if (!sees.people) (delete k.investigators, delete k.personnel)
   if (!seesRequests) delete k.openRequests
   return {
@@ -174,7 +199,8 @@ async function investigatorDashboard(user: SessionUser) {
               (SELECT COUNT(*) FROM phases ph WHERE ph.project_id = p.id) AS phases_count,
               COALESCE((SELECT SUM(ph.spent) FROM phases ph WHERE ph.project_id = p.id), 0) AS spent,
               COALESCE((SELECT SUM(ph.budget) FROM phases ph WHERE ph.project_id = p.id), 0) AS budgeted,
-              ${PROJECT_RECEIVED} AS received, ${PROJECT_DISBURSED} AS disbursed
+              ${PROJECT_RECEIVED} AS received, ${PROJECT_DISBURSED} AS disbursed, ${projectGhsRate()} AS ghs_rate,
+              ${PROJECT_RECEIVED_GHS} AS received_ghs, ${PROJECT_DISBURSED_GHS} AS disbursed_ghs
          FROM projects p LEFT JOIN funders f ON f.id = p.funder_id
         WHERE ${scope.sql} ORDER BY p.status = 'ONGOING' DESC, p.end_date`,
       [inv, ...scope.params],
@@ -193,8 +219,10 @@ async function investigatorDashboard(user: SessionUser) {
       [inv],
     ),
     rows(
-      `SELECT cl.currency, cl.status, COUNT(*) AS count, SUM(cl.amount) AS requested, SUM(${PAID}) AS paid
-         FROM claims cl WHERE cl.investigator_id = ? GROUP BY cl.currency, cl.status`,
+      `SELECT cl.currency, cl.status, COUNT(*) AS count, SUM(cl.amount) AS requested, SUM(${PAID}) AS paid,
+              SUM(${amountGhs('cl.amount', 'cl.currency')}) AS requested_ghs, SUM(${PAID_GHS}) AS paid_ghs
+         FROM claims cl JOIN phases ph ON ph.id = cl.phase_id JOIN projects p ON p.id = ph.project_id
+        WHERE cl.investigator_id = ? GROUP BY cl.currency, cl.status`,
       [inv],
     ),
     rows(

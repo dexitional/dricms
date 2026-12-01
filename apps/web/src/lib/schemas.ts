@@ -257,6 +257,8 @@ export const claimSchema = z.object({
 
 export const claimOfficialSchema = z.object({
   status: z.enum(CLAIM_STATUSES).optional(),
+  /** A note kept with a status change, e.g. what the office being asked for advice should look at. */
+  statusRemark: opt(5000).optional(),
   receivedAt: optDate.optional(),
   directorDecision: opt(5000).optional(),
   directorName: opt(150).optional(),
@@ -266,8 +268,15 @@ export const claimOfficialSchema = z.object({
   vcDecidedAt: optDate.optional(),
 })
 
+/** Advice given on a claim by the office it was sent to. */
+export const claimRemarkSchema = z.object({
+  remark: req(5000, 'Write your advice'),
+})
+
 export const paymentSchema = z.object({
   claimId: id('Choose the tranche request'),
+  /** The funder remittance the tranche is paid out of; its rates convert the tranche. */
+  remittanceId: id('Choose the remittance to pay from'),
   description: opt(500),
   amount: positiveAmount,
   currency,
@@ -288,6 +297,11 @@ export const remittanceSchema = z.object({
   amount: positiveAmount,
   currency,
   exchangeRate: rate,
+  /**
+   * The exchange-rate register entry between the project's currency and GHS.
+   * Required unless the project is in GHS; the API takes the rate from it.
+   */
+  rateId: optId,
   receivedAt: date,
   attachments: z.array(attachmentSchema).max(10).default([]),
 })

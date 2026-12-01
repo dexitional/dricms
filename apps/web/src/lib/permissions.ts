@@ -1,4 +1,4 @@
-import type { UserRole } from '@dric/db'
+import type { ClaimAdviceStatus, UserRole } from '@dric/db'
 
 // Who can see and change what. "view" allows reads; "edit" also allows
 // creating and updating, but not deleting or account administration;
@@ -12,11 +12,13 @@ import type { UserRole } from '@dric/db'
 //   funders are shown without their contact and grant-portal details.
 // - The Director views everything and moves claims along (status and
 //   decision), but doesn't raise claims.
-// - Clerks keep funders, projects, people and form intake; they don't see
+// - Assistant administrators (role key `clerk`) keep funders, projects, people and form intake; they don't see
 //   claims, payments or remittances, and can add and edit investigators and
 //   personnel but not delete them or create portal accounts.
 // - Investigators see only their own projects and those projects' funders,
 //   read-only, and raise claims and log activities on them.
+// - The grant officer reads the grant portfolio and its money, and gives the
+//   grant office's advice on claims sent to it.
 export type Access = 'view' | 'edit' | 'manage'
 export type Module =
   | 'dashboard'
@@ -31,32 +33,69 @@ export type Module =
   | 'retirements'
   | 'rates'
   | 'requests'
+  | 'reports'
   | 'users'
   | 'audit'
 
 const MATRIX: Record<Module, Partial<Record<UserRole, Access>>> = {
-  dashboard: { administrator: 'manage', director: 'view', accountant: 'view', clerk: 'view', investigator: 'view' },
-  funders: { administrator: 'manage', director: 'view', accountant: 'view', clerk: 'manage', investigator: 'view' },
-  projects: { administrator: 'manage', director: 'view', accountant: 'view', clerk: 'manage', investigator: 'view' },
+  dashboard: {
+    administrator: 'manage',
+    director: 'view',
+    accountant: 'view',
+    grant_officer: 'view',
+    clerk: 'view',
+    investigator: 'view',
+  },
+  funders: {
+    administrator: 'manage',
+    director: 'view',
+    accountant: 'view',
+    grant_officer: 'view',
+    clerk: 'manage',
+    investigator: 'view',
+  },
+  projects: {
+    administrator: 'manage',
+    director: 'view',
+    accountant: 'view',
+    grant_officer: 'view',
+    clerk: 'manage',
+    investigator: 'view',
+  },
   activities: {
     administrator: 'manage',
     director: 'view',
     accountant: 'view',
+    grant_officer: 'view',
     clerk: 'manage',
     investigator: 'manage',
   },
-  investigators: { administrator: 'manage', director: 'view', clerk: 'edit' },
-  personnel: { administrator: 'manage', director: 'view', clerk: 'edit' },
-  claims: { administrator: 'manage', director: 'view', accountant: 'view', investigator: 'manage' },
-  payments: { administrator: 'manage', director: 'view', accountant: 'manage', investigator: 'view' },
-  remittances: { administrator: 'manage', director: 'view', accountant: 'manage', investigator: 'view' },
-  retirements: { administrator: 'manage', director: 'view', accountant: 'manage', investigator: 'manage' },
+  investigators: { administrator: 'manage', director: 'view', grant_officer: 'view', clerk: 'edit' },
+  personnel: { administrator: 'manage', director: 'view', grant_officer: 'view', clerk: 'edit' },
+  claims: { administrator: 'manage', director: 'view', accountant: 'view', grant_officer: 'view', investigator: 'manage' },
+  payments: { administrator: 'manage', director: 'view', accountant: 'manage', grant_officer: 'view', investigator: 'view' },
+  remittances: {
+    administrator: 'manage',
+    director: 'view',
+    accountant: 'manage',
+    grant_officer: 'view',
+    investigator: 'view',
+  },
+  retirements: {
+    administrator: 'manage',
+    director: 'view',
+    accountant: 'manage',
+    grant_officer: 'view',
+    investigator: 'manage',
+  },
   // The exchange-rate register: kept by the accountant and administrator,
-  // read by the Director.
-  rates: { administrator: 'manage', director: 'view', accountant: 'manage' },
-  requests: { administrator: 'manage', director: 'manage', clerk: 'manage', investigator: 'view' },
+  // read by the Director and the grant officer.
+  rates: { administrator: 'manage', director: 'view', accountant: 'manage', grant_officer: 'view' },
+  requests: { administrator: 'manage', director: 'manage', grant_officer: 'view', clerk: 'manage', investigator: 'view' },
+  // Expenditure reports and balance statements (in project currency and GHS).
+  reports: { administrator: 'manage', director: 'view', accountant: 'view', grant_officer: 'view' },
   users: { administrator: 'manage' },
-  audit: { administrator: 'view', director: 'view', accountant: 'view' },
+  audit: { administrator: 'view', director: 'view', accountant: 'view', grant_officer: 'view' },
 }
 
 const RANK: Record<Access, number> = { view: 1, edit: 2, manage: 3 }
@@ -86,8 +125,23 @@ export const CLAIM_OFFICIAL_ROLES: Array<UserRole> = [
   ...new Set([...CLAIM_STATUS_ROLES, ...DECISION_ROLES, ...CLAIM_RECEIPT_ROLES]),
 ]
 /** Who sees a funder's contact details and grant-portal sign-in. */
-export const FUNDER_CONTACT_ROLES: Array<UserRole> = ['administrator', 'director', 'clerk']
+export const FUNDER_CONTACT_ROLES: Array<UserRole> = ['administrator', 'director', 'grant_officer', 'clerk']
 /** Who accepts or rejects the receipts a tranche is retired with. */
 export const RETIREMENT_REVIEW_ROLES: Array<UserRole> = ['administrator', 'accountant']
 /** Who sees everyone's activity log; other roles with audit access (the accountant) see only their own. */
 export const AUDIT_ALL_ROLES: Array<UserRole> = ['administrator', 'director']
+
+/**
+ * Who answers a claim sent for advice: the finance office (accountant), the
+ * grant office (grant officer) or the administration. Administrators can
+ * answer at any stage.
+ */
+export const CLAIM_ADVICE_ROLES: Record<ClaimAdviceStatus, Array<UserRole>> = {
+  FINANCE_ADVICE: ['accountant', 'administrator'],
+  GRANT_ADVICE: ['grant_officer', 'administrator'],
+  ADMIN_ADVICE: ['administrator'],
+}
+
+export function canAdvise(role: UserRole, status: string): boolean {
+  return (CLAIM_ADVICE_ROLES[status as ClaimAdviceStatus] ?? []).includes(role)
+}

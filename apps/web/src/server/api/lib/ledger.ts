@@ -59,7 +59,7 @@ export async function projectLedger(projectId: number) {
 
   const [remittances, payments, committed, phases] = await Promise.all([
     rows(
-      `SELECT r.id, r.reference, r.description, r.amount, r.currency, r.exchange_rate, r.received_at, r.attachments,
+      `SELECT r.id, r.reference, r.description, r.amount, r.currency, r.exchange_rate, r.ghs_rate, r.received_at, r.attachments,
               r.funder_id, f.name AS funder_name, r.amount * r.exchange_rate AS converted
          FROM remittances r LEFT JOIN funders f ON f.id = r.funder_id
         WHERE r.project_id = ? ORDER BY r.received_at, r.id`,
@@ -69,7 +69,9 @@ export async function projectLedger(projectId: number) {
       `SELECT pm.id, pm.reference, pm.description, pm.amount, pm.currency, pm.project_rate, pm.paid_at,
               pm.amount * pm.project_rate AS converted, ${RETIRED} AS retired, ${RETIRE_PENDING} AS retire_pending,
               cl.id AS claim_id, cl.reference AS claim_reference, cl.purpose AS claim_purpose,
-              ph.id AS phase_id, ph.phase_no, ph.title AS phase_title, ${PAYEE} AS payee
+              ph.id AS phase_id, ph.phase_no, ph.title AS phase_title, ${PAYEE} AS payee,
+              (SELECT r.reference FROM remittances r WHERE r.id = pm.remittance_id) AS remittance_reference,
+              pm.remittance_id
          FROM payments pm
          JOIN claims cl ON cl.id = pm.claim_id
          JOIN phases ph ON ph.id = cl.phase_id
@@ -105,6 +107,7 @@ export async function projectLedger(projectId: number) {
       debit: 0,
       balance: 0,
       funderName: r.funderName,
+      ghsRate: r.ghsRate,
       attachments: r.attachments ?? [],
     })),
     ...payments.map((pm) => ({
@@ -124,6 +127,8 @@ export async function projectLedger(projectId: number) {
       claimReference: pm.claimReference,
       phaseNo: pm.phaseNo,
       payee: pm.payee,
+      remittanceId: pm.remittanceId,
+      remittanceReference: pm.remittanceReference,
       retired: pm.retired,
       retirePending: pm.retirePending,
       retirement: retirementState(pm.amount, pm.retired, pm.retirePending),

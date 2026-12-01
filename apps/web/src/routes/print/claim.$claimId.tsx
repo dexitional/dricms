@@ -2,7 +2,8 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { api, errorMessage } from '#/lib/api-client'
 import { DISBURSEMENT_FORM } from '#/lib/forms'
-import { money, num } from '#/lib/format'
+import { dateTime, money, num } from '#/lib/format'
+import { CLAIM_STATUS_LABELS, ROLE_LABELS } from '#/lib/labels'
 import { amountInWords } from '#/lib/words'
 import {
   Box,
@@ -153,6 +154,38 @@ function PrintClaim() {
           </p>
           <Signature who="Principal Investigator" name={c.signedName} signedAt={c.signedAt} />
           <OfficialUse record={c} vc />
+          {(c.remarks as Array<Record<string, any>>)?.length > 0 && (
+            <section className="print-avoid-break">
+              <SectionTitle>Advice and Remarks</SectionTitle>
+              <table className="text-[9.5pt]">
+                <thead>
+                  <tr>
+                    <th className="cell w-[22%] text-left">Stage</th>
+                    <th className="cell text-left">Remark / Advice</th>
+                    <th className="cell w-[26%] text-left">By / Date</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(c.remarks as Array<Record<string, any>>).map((r) => (
+                    <tr key={r.id}>
+                      <td className="cell">
+                        {CLAIM_STATUS_LABELS[r.stage as keyof typeof CLAIM_STATUS_LABELS] ?? r.stage}
+                        <div className="text-[8.5pt] italic">{r.kind === 'ADVICE' ? 'Advice' : 'Note'}</div>
+                      </td>
+                      <td className="cell">
+                        <Value>{r.remark}</Value>
+                      </td>
+                      <td className="cell">
+                        {r.author ?? '—'}
+                        {r.authorRole ? ` (${ROLE_LABELS[r.authorRole as keyof typeof ROLE_LABELS] ?? r.authorRole})` : ''}
+                        <div className="text-[8.5pt]">{dateTime(r.createdAt)}</div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          )}
           <Stamp reference={c.reference} />
         </>
       )}

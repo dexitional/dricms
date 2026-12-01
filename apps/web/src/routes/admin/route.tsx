@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import {
   Activity,
   Banknote,
+  ChartNoAxesCombined,
   Building2,
   ChevronsUpDown,
   ExternalLink,
@@ -79,6 +80,7 @@ const NAV: Array<{ heading: string; items: Array<NavItem> }> = [
       { to: '/admin/payments', label: 'Payments', icon: Banknote, module: 'payments' },
       { to: '/admin/remittances', label: 'Remittances', icon: Landmark, module: 'remittances' },
       { to: '/admin/rates', label: 'Exchange rates', icon: ArrowLeftRight, module: 'rates' },
+      { to: '/admin/reports', label: 'Finance reports', icon: ChartNoAxesCombined, module: 'reports' },
     ],
   },
   {

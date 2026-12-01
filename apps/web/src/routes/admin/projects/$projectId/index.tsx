@@ -15,7 +15,7 @@ import {
   Pencil,
   Plus,
   Printer,
-  Scale,
+  ReceiptText,
   Trash2,
   Users,
 } from 'lucide-react'
@@ -43,11 +43,15 @@ import {
   StatusBadge,
 } from '#/components/admin/page'
 import { useConfirm } from '#/components/admin/confirm'
-import { BalanceSheet, useLedger } from '#/components/admin/balance-sheet'
+import { useLedger } from '#/components/admin/balance-sheet'
+import { RemittanceExpenditure } from '#/components/admin/remittance-expenditure'
+import { ProjectFundsCharts } from '#/components/admin/expenditure-charts'
 import { useCan } from '#/components/admin/session'
 import { DetailSkeleton } from '#/components/admin/skeletons'
+import { GhsLine, ReceivedGhs } from '#/components/admin/ghs'
 
-const TABS = ['overview', 'funds', 'phases', 'finance', 'team', 'report'] as const
+// 'funds' (the former Funds & balance tab) is still accepted so old links open Expenditure.
+const TABS = ['overview', 'funds', 'expenditure', 'phases', 'finance', 'team', 'report'] as const
 
 export const Route = createFileRoute('/admin/projects/$projectId/')({
   validateSearch: z.object({ tab: z.enum(TABS).optional() }),
@@ -192,6 +196,7 @@ function ProjectPage() {
           label="Total award"
           value={money(p.totalFunding, p.currency)}
           sub={p.funderName ?? 'No funder linked'}
+          ghs={<GhsLine currency={p.currency} amount={p.totalFunding} rate={p.ghsRate} />}
         />
         {seesFunds && (
           <>
@@ -205,11 +210,21 @@ function ProjectPage() {
                   : 'Remittances from the funder'
               }
               progress={ledger.data ? percent(ledger.data.summary.received, p.totalFunding) : undefined}
+              ghs={
+                ledger.data?.ghs && (
+                  <ReceivedGhs
+                    currency={p.currency}
+                    total={ledger.data.ghs.received}
+                    remittances={ledger.data.ghs.remittances}
+                    totalOnly
+                  />
+                )
+              }
             />
             <Link
               to="/admin/projects/$projectId"
               params={{ projectId }}
-              search={{ tab: 'funds' }}
+              search={{ tab: 'expenditure' }}
               className={cn(
                 'lift rounded-2xl border p-4',
                 (ledger.data?.summary.balance ?? 0) < 0
@@ -228,6 +243,13 @@ function ProjectPage() {
               >
                 {ledger.data ? money(ledger.data.summary.balance, p.currency) : '…'}
               </p>
+              {ledger.data?.ghs && (
+                <GhsLine
+                  currency={p.currency}
+                  value={ledger.data.ghs.balance}
+                  inverse={(ledger.data.summary.balance ?? 0) >= 0}
+                />
+              )}
               <p
                 className={cn(
                   'mt-1.5 text-xs',
@@ -244,12 +266,14 @@ function ProjectPage() {
         <Metric
           label="Phase budgets"
           value={money(budgeted, p.currency)}
+          ghs={<GhsLine currency={p.currency} amount={budgeted} rate={p.ghsRate} />}
           sub={`${percent(budgeted, p.totalFunding)}% of award allocated`}
           progress={percent(budgeted, p.totalFunding)}
         />
         <Metric
           label="Spent"
           value={money(spent, p.currency)}
+          ghs={<GhsLine currency={p.currency} amount={spent} rate={p.ghsRate} />}
           sub={`${percent(spent, budgeted)}% of phase budgets`}
           progress={percent(spent, budgeted)}
           tone={percent(spent, budgeted) > 95 ? 'danger' : 'primary'}
@@ -258,6 +282,7 @@ function ProjectPage() {
           <Metric
             label="Disbursed to team"
             value={money(paid, claimCurrency)}
+            ghs={<GhsLine currency={claimCurrency} amount={paid} rate={p.ghsRate} projectCurrency={p.currency} />}
             sub={`of ${money(claimed, claimCurrency)} claimed`}
             progress={percent(paid, claimed)}
             tone="success"
@@ -267,7 +292,11 @@ function ProjectPage() {
 
       <Tabs
         defaultValue={
-          (tab === 'funds' && !seesFunds) || (tab === 'finance' && !seesClaims) ? 'overview' : (tab ?? 'overview')
+          ((tab === 'funds' || tab === 'expenditure') && !seesFunds) || (tab === 'finance' && !seesClaims)
+            ? 'overview'
+            : tab === 'funds'
+              ? 'expenditure'
+              : (tab ?? 'overview')
         }
         key={tab}
       >
@@ -276,8 +305,8 @@ function ProjectPage() {
             <FolderOpen /> Overview
           </TabsTrigger>
           {seesFunds && (
-            <TabsTrigger value="funds">
-              <Scale /> Funds & balance
+            <TabsTrigger value="expenditure">
+              <ReceiptText /> Expenditure
             </TabsTrigger>
           )}
           <TabsTrigger value="phases">
@@ -297,6 +326,11 @@ function ProjectPage() {
         </TabsList>
 
         <TabsContent value="overview" className="grid gap-4 lg:grid-cols-3">
+          {seesFunds && (
+            <div className="lg:col-span-3">
+              <ProjectFundsCharts projectId={projectId} />
+            </div>
+          )}
           <Card className="lg:col-span-2">
             <CardHeader title="About this project" />
             <CardBody className="space-y-6">
@@ -396,7 +430,7 @@ function ProjectPage() {
           </div>
         </TabsContent>
 
-        <TabsContent value="funds">{seesFunds && <BalanceSheet projectId={projectId} />}</TabsContent>
+        <TabsContent value="expenditure">{seesFunds && <RemittanceExpenditure projectId={projectId} />}</TabsContent>
 
         <TabsContent value="phases">
           <div className="mb-4 flex items-center justify-between">
@@ -650,10 +684,12 @@ function Metric({
   progress,
   tone = 'primary',
   soft = false,
+  ghs,
 }: {
   label: string
   value: string
   sub: string
+  ghs?: React.ReactNode
   progress?: number
   tone?: 'primary' | 'success' | 'danger'
   // A light blush card, for the award and the funds received.
@@ -663,6 +699,7 @@ function Metric({
     <div className={cn('rounded-2xl border p-4', soft ? 'border-secondary-strong/70 bg-secondary-soft' : 'bg-white')}>
       <p className="eyebrow">{label}</p>
       <p className="mt-1.5 font-mono text-lg font-semibold tracking-tight tabular-nums">{value}</p>
+      {ghs}
       {progress !== undefined && <ProgressBar value={progress} tone={tone} className="mt-2" />}
       <p className="mt-1.5 text-xs text-muted-foreground">{sub}</p>
     </div>

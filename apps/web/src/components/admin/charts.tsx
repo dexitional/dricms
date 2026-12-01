@@ -10,7 +10,7 @@ type TipProps = { active?: boolean; payload?: ReadonlyArray<{ payload?: any; nam
 
 export const SERIES = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)']
 
-function TooltipCard({
+export function TooltipCard({
   title,
   rows,
 }: {
@@ -144,11 +144,14 @@ export function Donut({
   centerLabel,
   centerValue,
   format = (v) => num(v, 0),
+  colors = SERIES,
 }: {
   items: Array<{ label: string; value: number }>
   centerLabel: string
   centerValue: string
   format?: (v: number) => string
+  /** Colours by item position (default: the chart series in fixed order). */
+  colors?: Array<string>
 }) {
   const total = items.reduce((s, i) => s + i.value, 0)
   const data = items.filter((i) => i.value > 0)
@@ -172,7 +175,7 @@ export function Donut({
               {(data.length ? data : [{ label: 'None', value: 1 }]).map((d) => (
                 <Cell
                   key={d.label}
-                  fill={data.length ? SERIES[items.findIndex((i) => i.label === d.label) % SERIES.length] : '#eef0f4'}
+                  fill={data.length ? colors[items.findIndex((i) => i.label === d.label) % colors.length] : '#eef0f4'}
                 />
               ))}
             </Pie>
@@ -203,7 +206,7 @@ export function Donut({
       <ul className="w-full space-y-2.5">
         {items.map((item, i) => (
           <li key={item.label} className="flex items-center gap-2.5 text-sm">
-            <span className="size-2.5 shrink-0 rounded-full" style={{ background: SERIES[i % SERIES.length] }} />
+            <span className="size-2.5 shrink-0 rounded-full" style={{ background: colors[i % colors.length] }} />
             <span className="flex-1 text-slate-700">{item.label}</span>
             <span className="font-mono text-xs text-slate-900 tabular-nums">{format(item.value)}</span>
             <span className="w-10 text-right text-xs text-muted-foreground">
@@ -223,10 +226,13 @@ export function StatCard({
   icon: Icon,
   accent = false,
   className,
+  ghs,
 }: {
   label: string
   value: React.ReactNode
   sub?: React.ReactNode
+  /** The cedi equivalent of a figure in another currency (GhsLine). */
+  ghs?: React.ReactNode
   icon: React.ComponentType<{ className?: string }>
   accent?: boolean
   className?: string
@@ -259,6 +265,7 @@ export function StatCard({
       >
         {value}
       </p>
+      {ghs && <div className="relative mt-0.5">{ghs}</div>}
       {sub && <p className={cn('relative mt-1 text-xs', accent ? 'text-white/65' : 'text-muted-foreground')}>{sub}</p>}
     </div>
   )

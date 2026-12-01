@@ -30,7 +30,7 @@ import { Field } from '#/components/admin/form'
 import { CURRENCY_OPTIONS } from '#/components/admin/lookups'
 import { EmptyState, PageHeader } from '#/components/admin/page'
 import { useConfirm } from '#/components/admin/confirm'
-import { formatRate } from '#/components/admin/rate-field'
+import { formatRate, useBogRate } from '#/components/admin/rate-field'
 import { useUser } from '#/components/admin/session'
 
 export const Route = createFileRoute('/admin/rates')({ component: RatesPage })
@@ -221,6 +221,7 @@ function RateDialog({
     reset,
     watch,
     setValue,
+    getValues,
     formState: { errors },
   } = useForm<In, unknown, Out>({ resolver: zodResolver(exchangeRateSchema) })
   useEffect(() => {
@@ -249,6 +250,23 @@ function RateDialog({
   const base = watch('baseCurrency') as string
   const quote = watch('quoteCurrency') as string
   const value = Number(watch('rate')) || 0
+  // A new rate starts from Bank of Ghana's interbank mid-rate for the pair and date.
+  const effectiveDate = watch('effectiveDate') as string
+  const bog = useBogRate(base, quote, effectiveDate || undefined, open && !rate)
+  const bogRate = bog.data?.rate ?? null
+  const [fromBog, setFromBog] = useState(false)
+  useEffect(() => setFromBog(false), [open])
+  const applyBog = () => {
+    if (bogRate == null) return
+    setValue('rate', Number(formatRate(bogRate)) as never, { shouldValidate: true })
+    setValue('source', 'Bank of Ghana' as never)
+    setFromBog(true)
+  }
+  useEffect(() => {
+    if (!open || rate || bogRate == null) return
+    if (!(Number(getValues('rate')) > 0) || fromBog) applyBog()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, rate, bogRate])
   const swap = () => {
     setValue('baseCurrency', quote as never)
     setValue('quoteCurrency', base as never)
@@ -294,10 +312,45 @@ function RateDialog({
           >
             <div className="flex items-center gap-2">
               <span className="shrink-0 font-mono text-xs text-muted-foreground">1 {base} =</span>
-              <Input type="number" step="any" min="0" {...register('rate')} className="font-mono" />
+              <Input
+                type="number"
+                step="any"
+                min="0"
+                {...register('rate', { onChange: () => setFromBog(false) })}
+                className="font-mono"
+              />
               <span className="shrink-0 font-mono text-xs text-muted-foreground">{quote}</span>
             </div>
           </Field>
+          {base !== quote && (
+            <p className="-mt-2 text-xs text-muted-foreground">
+              {bog.isLoading ? (
+                'Fetching the Bank of Ghana rate…'
+              ) : bogRate != null ? (
+                <>
+                  Bank of Ghana interbank mid-rate of {date(bog.data?.date)}: 1 {base} = {formatRate(bogRate)} {quote}
+                  {bog.data?.legs?.length === 1 &&
+                    ` (buying ${formatRate(bog.data.legs[0]!.buying)}, selling ${formatRate(bog.data.legs[0]!.selling)})`}
+                  {fromBog ? (
+                    ' — filled in.'
+                  ) : (
+                    <>
+                      .{' '}
+                      <button
+                        type="button"
+                        className="font-medium text-primary underline-offset-2 hover:underline"
+                        onClick={applyBog}
+                      >
+                        Use it
+                      </button>
+                    </>
+                  )}
+                </>
+              ) : bog.data?.error ? (
+                'Bank of Ghana rates are unavailable right now; type the rate used.'
+              ) : null}
+            </p>
+          )}
           <Field label="Applies from" required error={errors.effectiveDate?.message}>
             <Input type="date" {...register('effectiveDate')} />
           </Field>

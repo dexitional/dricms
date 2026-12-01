@@ -1,6 +1,6 @@
 // A4 printouts that reproduce the official UCC-DRIC paper forms, filled in.
-// Labels are set in Times like the originals; entered values use the sans
-// face so they read as "typed in".
+// Everything is set in Arial Narrow (styles.css, .print-sheet); entered
+// values are navy so they read as "typed in".
 import { Link } from '@tanstack/react-router'
 import { ArrowLeft, Loader2, Printer } from 'lucide-react'
 import { cn } from '@dric/ui'
@@ -13,6 +13,8 @@ export function PrintPage({
   allowanceWho = 'Researchers or Evaluators',
   loading,
   error,
+  landscape,
+  actions,
   children,
 }: {
   runningHead: string
@@ -21,6 +23,10 @@ export function PrintPage({
   allowanceWho?: string
   loading?: boolean
   error?: string | null
+  /** A4 landscape, for wide statements. */
+  landscape?: boolean
+  /** Extra buttons in the toolbar (e.g. Excel export). */
+  actions?: React.ReactNode
   children?: React.ReactNode
 }) {
   return (
@@ -34,6 +40,8 @@ export function PrintPage({
           <ArrowLeft className="size-4" /> Back
         </button>
         <p className="hidden truncate text-sm font-semibold text-slate-700 sm:block">{title}</p>
+        <div className="flex items-center gap-2">
+        {actions}
         <button
           type="button"
           onClick={() => window.print()}
@@ -42,6 +50,7 @@ export function PrintPage({
         >
           <Printer className="size-4" /> Print / Save PDF
         </button>
+        </div>
       </div>
       {loading ? (
         <div className="flex justify-center py-24 text-muted-foreground">
@@ -56,7 +65,7 @@ export function PrintPage({
           </Link>
         </div>
       ) : (
-        <article className="print-sheet shadow-xl">
+        <article className={cn('print-sheet shadow-xl', landscape && 'landscape')}>
           <p className="mb-2 font-[Calibri,Candara,sans-serif] text-[8pt] text-slate-500 italic">{runningHead}</p>
           <header className="text-center">
             <img src="/ucc-crest.png" alt="University of Cape Coast crest" className="mx-auto h-[22mm] w-auto" />

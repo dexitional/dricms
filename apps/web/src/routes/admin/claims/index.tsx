@@ -2,12 +2,14 @@ import { useState } from 'react'
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { z } from 'zod'
-import { HandCoins, Plus } from 'lucide-react'
-import { CLAIM_STATUSES } from '@dric/db/types'
+import { HandCoins, MessageSquareText, Plus } from 'lucide-react'
+import { cn } from '@dric/ui'
+import { CLAIM_ADVICE_STATUSES, CLAIM_STATUSES } from '@dric/db/types'
 import { api } from '#/lib/api-client'
 import type { Page } from '#/lib/api-client'
 import { date, percent } from '#/lib/format'
 import { CLAIM_STATUS_LABELS } from '#/lib/labels'
+import { CLAIM_ADVICE_ROLES } from '#/lib/permissions'
 import { Button } from '#/components/ui/button'
 import { DataTable, Pagination, SearchInput, Toolbar } from '#/components/admin/data-table'
 import { EmptyState, Money, PageHeader, ProgressBar, StatusBadge } from '#/components/admin/page'
@@ -15,7 +17,11 @@ import { StatusTabs } from '#/components/admin/status-tabs'
 import { useCan, useUser } from '#/components/admin/session'
 
 export const Route = createFileRoute('/admin/claims/')({
-  validateSearch: z.object({ status: z.enum(CLAIM_STATUSES).optional() }),
+  validateSearch: z.object({
+    status: z.enum(CLAIM_STATUSES).optional(),
+    /** Only claims waiting for this user's office to advise. */
+    awaiting: z.literal('me').optional(),
+  }),
   component: ClaimsPage,
 })
 
@@ -24,14 +30,21 @@ type Row = Record<string, any> & { id: number }
 function ClaimsPage() {
   const user = useUser()
   const canManage = useCan('claims', 'manage')
-  const { status = '' } = Route.useSearch()
+  const { status = '', awaiting } = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
   const [q, setQ] = useState('')
   const [page, setPage] = useState(1)
+  // Accountants, grant officers and administrators answer advice stages.
+  const advises = CLAIM_ADVICE_STATUSES.some((s) => CLAIM_ADVICE_ROLES[s].includes(user.role))
   const { data, isLoading } = useQuery({
-    queryKey: ['claims', { q, status, page }],
+    queryKey: ['claims', { q, status, page, awaiting }],
     queryFn: () =>
-      api.get<Page<Row> & { summary: Array<{ status: string; count: number }> }>('/claims', { q, status, page }),
+      api.get<Page<Row> & { summary: Array<{ status: string; count: number }>; awaitingMine: number }>('/claims', {
+        q,
+        status,
+        page,
+        awaiting,
+      }),
     placeholderData: keepPreviousData,
   })
   return (
@@ -51,7 +64,12 @@ function ClaimsPage() {
       />
       <StatusTabs
         value={status}
-        onChange={(v) => (setPage(1), navigate({ search: v ? { status: v as (typeof CLAIM_STATUSES)[number] } : {} }))}
+        onChange={(v) =>
+          (setPage(1),
+          navigate({
+            search: (prev) => ({ ...prev, status: v ? (v as (typeof CLAIM_STATUSES)[number]) : undefined }),
+          }))
+        }
         options={CLAIM_STATUSES.map((s) => ({ value: s, label: CLAIM_STATUS_LABELS[s] }))}
         counts={data?.summary}
       />
@@ -61,6 +79,30 @@ function ClaimsPage() {
           onChange={(v) => (setQ(v), setPage(1))}
           placeholder="Search reference, purpose, project, PI…"
         />
+        {advises && (
+          <button
+            type="button"
+            onClick={() => (
+              setPage(1), navigate({ search: (prev) => ({ ...prev, awaiting: awaiting ? undefined : 'me' }) })
+            )}
+            className={cn(
+              'inline-flex h-10 items-center gap-2 rounded-full border px-4 text-xs font-semibold transition-colors',
+              awaiting
+                ? 'border-primary bg-primary text-white'
+                : 'bg-white text-slate-600 hover:border-border-strong',
+            )}
+          >
+            <MessageSquareText className="size-4" /> Awaiting my advice
+            <span
+              className={cn(
+                'rounded-full px-1.5 font-mono text-[0.65rem]',
+                awaiting ? 'bg-white/15' : (data?.awaitingMine ?? 0) > 0 ? 'bg-secondary text-secondary-foreground' : 'bg-muted',
+              )}
+            >
+              {data?.awaitingMine ?? 0}
+            </span>
+          </button>
+        )}
       </Toolbar>
       <DataTable
         loading={isLoading}
@@ -94,10 +136,17 @@ function ClaimsPage() {
           {
             header: 'Status',
             cell: (r) => (
-              <StatusBadge
-                status={r.status}
-                label={CLAIM_STATUS_LABELS[r.status as keyof typeof CLAIM_STATUS_LABELS]}
-              />
+              <span className="flex flex-col items-start gap-1">
+                <StatusBadge
+                  status={r.status}
+                  label={CLAIM_STATUS_LABELS[r.status as keyof typeof CLAIM_STATUS_LABELS]}
+                />
+                {r.awaitingAdvice && (
+                  <span className="inline-flex items-center gap-1 text-[0.68rem] font-medium text-amber-700">
+                    <MessageSquareText className="size-3" /> Awaiting advice
+                  </span>
+                )}
+              </span>
             ),
           },
           {

@@ -12,7 +12,9 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   administrator: 'Administrator',
   director: 'Director',
   accountant: 'Accountant',
-  clerk: 'Clerk',
+  grant_officer: 'Grant officer',
+  // Stored as `clerk`; shown as Assistant Administrator.
+  clerk: 'Assistant Administrator',
   investigator: 'Investigator',
 }
 
@@ -37,8 +39,18 @@ export const ACTIVITY_STATUS_LABELS: Record<ActivityStatus, string> = {
 export const CLAIM_STATUS_LABELS: Record<ClaimStatus, string> = {
   PENDING: 'Pending',
   PROCESSING: 'Processing',
+  FINANCE_ADVICE: 'Finance office advice',
+  GRANT_ADVICE: 'Grant office advice',
+  ADMIN_ADVICE: 'Administration advice',
   APPROVED: 'Approved',
   DECLINED: 'Declined',
+}
+
+/** Which office is asked, and who answers, at each advice stage. */
+export const CLAIM_ADVICE_OFFICES: Record<string, { office: string; who: string }> = {
+  FINANCE_ADVICE: { office: 'Finance office', who: 'the accountant' },
+  GRANT_ADVICE: { office: 'Grant office', who: 'the grant officer' },
+  ADMIN_ADVICE: { office: 'Administration', who: 'the administrator' },
 }
 
 export const REQUEST_STATUS_LABELS: Record<RequestStatus, string> = {
@@ -73,6 +85,9 @@ export const STATUS_TONES: Record<string, Tone> = {
   PLANNED: 'neutral',
   PENDING: 'warning',
   PROCESSING: 'info',
+  FINANCE_ADVICE: 'brand',
+  GRANT_ADVICE: 'brand',
+  ADMIN_ADVICE: 'brand',
   APPROVED: 'success',
   DECLINED: 'danger',
   SUBMITTED: 'warning',

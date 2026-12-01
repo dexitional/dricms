@@ -17,9 +17,11 @@ import { DetailList, EmptyState, Money, PageHeader, ProgressBar, StatusBadge } f
 import { AttachmentList } from '#/components/admin/file-upload'
 import { Field } from '#/components/admin/form'
 import { useConfirm } from '#/components/admin/confirm'
+import { RemittanceHistoryButton } from '#/components/admin/remittance-history'
 import { useCan, useUser } from '#/components/admin/session'
 import { RetirementDialog } from '#/components/forms/retirement-dialog'
 import { DetailSkeleton } from '#/components/admin/skeletons'
+import { GhsLine } from '#/components/admin/ghs'
 
 export const Route = createFileRoute('/admin/payments/$paymentId/')({ component: PaymentPage })
 
@@ -59,6 +61,10 @@ function PaymentPage() {
   })
 
   if (!p) return <DetailSkeleton metrics={3} />
+  // An amount in the tranche's currency in cedis, at the rate of the remittance it was paid from.
+  const ghsRate: number | null = p.remittanceGhsRate ?? p.ghsRate ?? null
+  const inGhs = (amount: number) =>
+    p.currency === 'GHS' ? amount : p.projectRate == null || ghsRate == null ? null : amount * p.projectRate * ghsRate
 
   const lines = p.retirements as Array<Row>
   const activities = p.activities as Array<{ id: number; title: string }>
@@ -149,6 +155,7 @@ function PaymentPage() {
         <div className="rounded-2xl border border-primary bg-primary p-4 text-white">
           <p className="eyebrow text-white/60">Tranche paid</p>
           <p className="mt-1.5 font-mono text-lg font-semibold">{money(p.amount, p.currency)}</p>
+          <GhsLine currency={p.currency} value={inGhs(p.amount)} inverse />
           <p className="mt-1 text-xs text-white/65">
             {p.projectRate
               ? `${money(p.amount * p.projectRate, p.projectCurrency)} charged to the project`
@@ -160,9 +167,19 @@ function PaymentPage() {
           value={money(p.retired, p.currency)}
           progress={percent(p.retired, p.amount)}
           tone="success"
+          ghs={<GhsLine currency={p.currency} value={inGhs(p.retired)} />}
         />
-        <Tile label="Awaiting review" value={money(p.retirePending, p.currency)} />
-        <Tile label="Left to retire" value={money(p.retirementLeft, p.currency)} danger={p.retirementLeft > 0.009} />
+        <Tile
+          label="Awaiting review"
+          value={money(p.retirePending, p.currency)}
+          ghs={<GhsLine currency={p.currency} value={inGhs(p.retirePending)} />}
+        />
+        <Tile
+          label="Left to retire"
+          value={money(p.retirementLeft, p.currency)}
+          danger={p.retirementLeft > 0.009}
+          ghs={<GhsLine currency={p.currency} value={inGhs(p.retirementLeft)} />}
+        />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
@@ -301,6 +318,30 @@ function PaymentPage() {
                     </Link>,
                   ],
                   ['Phase', `Phase ${p.phaseNo}: ${p.phaseTitle}`],
+                  [
+                    'Paid from remittance',
+                    p.remittanceId ? (
+                      <span key="r" className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-xs font-semibold">{p.remittanceReference}</span>
+                        <span className="text-xs text-muted-foreground">received {date(p.remittanceReceivedAt)}</span>
+                        <RemittanceHistoryButton id={p.remittanceId} />
+                      </span>
+                    ) : (
+                      <span key="r" className="text-xs text-amber-700">
+                        Not tied to a remittance (recorded before remittances were tracked). Edit the tranche to choose one.
+                      </span>
+                    ),
+                  ],
+                  [
+                    'Charged to project',
+                    p.projectRate == null
+                      ? null
+                      : `${money(p.amount * p.projectRate, p.projectCurrency)}${
+                          p.projectCurrency !== 'GHS' && p.remittanceGhsRate
+                            ? ` ≈ ${money(p.currency === 'GHS' ? p.amount : p.amount * p.projectRate * p.remittanceGhsRate, 'GHS')}`
+                            : ''
+                        }`,
+                  ],
                   ['Description', p.description],
                   ['Recorded by', p.createdByName],
                 ]}
@@ -319,17 +360,20 @@ function Tile({
   progress,
   tone = 'primary',
   danger,
+  ghs,
 }: {
   label: string
   value: string
   progress?: number
   tone?: 'primary' | 'success'
   danger?: boolean
+  ghs?: React.ReactNode
 }) {
   return (
     <div className={cn('rounded-2xl border bg-white p-4', danger && 'border-red-200 bg-secondary/40')}>
       <p className="eyebrow">{label}</p>
       <p className={cn('mt-1.5 font-mono text-lg font-semibold tabular-nums', danger && 'text-destructive')}>{value}</p>
+      {ghs}
       {progress !== undefined && <ProgressBar value={progress} tone={tone} className="mt-2" />}
     </div>
   )

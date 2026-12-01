@@ -28,6 +28,7 @@ import { useConfirm } from '#/components/admin/confirm'
 import { useCan } from '#/components/admin/session'
 import { ActivityDialog } from '#/components/forms/activity-dialog'
 import { DetailSkeleton } from '#/components/admin/skeletons'
+import { GhsLine } from '#/components/admin/ghs'
 
 export const Route = createFileRoute('/admin/projects/$projectId/phases/$phaseId/')({ component: PhasePage })
 
@@ -136,14 +137,28 @@ function PhasePage() {
       />
 
       <div className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Tile label="Balance brought forward" value={money(ph.balanceBf, ph.currency)} />
-        <Tile label="Phase budget / disbursed" value={money(ph.budget, ph.currency)} />
+        <Tile
+          label="Balance brought forward"
+          value={money(ph.balanceBf, ph.currency)}
+          ghs={<GhsLine currency={ph.currency} amount={ph.balanceBf} rate={ph.ghsRate} />}
+        />
+        <Tile
+          label="Phase budget / disbursed"
+          value={money(ph.budget, ph.currency)}
+          ghs={<GhsLine currency={ph.currency} amount={ph.budget} rate={ph.ghsRate} />}
+        />
         <Tile
           label="Actual amount spent"
           value={money(ph.spent, ph.currency)}
           progress={percent(ph.spent, available)}
+          ghs={<GhsLine currency={ph.currency} amount={ph.spent} rate={ph.ghsRate} />}
         />
-        <Tile label="Balance to carry forward" value={money(remaining, ph.currency)} danger={remaining < 0} />
+        <Tile
+          label="Balance to carry forward"
+          value={money(remaining, ph.currency)}
+          danger={remaining < 0}
+          ghs={<GhsLine currency={ph.currency} amount={remaining} rate={ph.ghsRate} />}
+        />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
@@ -353,16 +368,19 @@ function Tile({
   value,
   progress,
   danger,
+  ghs,
 }: {
   label: string
   value: string
   progress?: number
   danger?: boolean
+  ghs?: React.ReactNode
 }) {
   return (
     <div className={cn('rounded-2xl border bg-white p-4', danger && 'border-red-200 bg-secondary/40')}>
       <p className="eyebrow">{label}</p>
       <p className={cn('mt-1.5 font-mono text-lg font-semibold tabular-nums', danger && 'text-destructive')}>{value}</p>
+      {ghs}
       {progress !== undefined && (
         <ProgressBar value={progress} className="mt-2" tone={progress > 100 ? 'danger' : 'primary'} />
       )}

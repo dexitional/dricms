@@ -16,6 +16,7 @@ import { activitiesRoute, phasesRoute, projectsRoute } from './modules/projects'
 import { remittancesRoute } from './modules/remittances'
 import { publicRoute, requestsRoute } from './modules/requests'
 import { ratesRoute } from './modules/rates'
+import { reportsRoute } from './modules/reports'
 
 const app = new Hono()
 
@@ -38,6 +39,7 @@ app.route('/payments', paymentsRoute)
 app.route('/retirements', retirementsRoute)
 app.route('/remittances', remittancesRoute)
 app.route('/rates', ratesRoute)
+app.route('/reports', reportsRoute)
 app.route('/requests', requestsRoute)
 app.route('/users', usersRoute)
 app.route('/audit', auditRoute)

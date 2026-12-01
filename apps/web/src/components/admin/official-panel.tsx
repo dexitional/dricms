@@ -27,6 +27,7 @@ export function OfficialPanel({
   receiptRoles = RECEIPT_ROLES,
   showVc,
   showCondition,
+  statusRemark,
   onSaved,
 }: {
   record: Record<string, any>
@@ -37,6 +38,8 @@ export function OfficialPanel({
   receiptRoles?: Array<UserRole>
   showVc?: boolean
   showCondition?: boolean
+  /** Offer a remark with a status change, e.g. what an office is asked to advise on (claims). */
+  statusRemark?: { placeholder: (status: string) => string | null }
   onSaved: () => void
 }) {
   const user = useUser()
@@ -55,7 +58,12 @@ export function OfficialPanel({
     vcDecidedAt: r.vcDecidedAt ?? '',
   })
   const [values, setValues] = useState<Values>(() => pick(record))
-  useEffect(() => setValues(pick(record)), [record])
+  const [remark, setRemark] = useState('')
+  useEffect(() => {
+    setValues(pick(record))
+    setRemark('')
+  }, [record])
+  const statusChanged = canStatus && values.status !== record.status
   const set = (key: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
     setValues((v) => ({ ...v, [key]: e.target.value }))
 
@@ -63,6 +71,7 @@ export function OfficialPanel({
     mutationFn: () => {
       const body: Record<string, string> = {}
       if (canStatus && values.status !== record.status) body.status = values.status!
+      if (statusRemark && statusChanged && remark.trim()) body.statusRemark = remark.trim()
       if (canReceipt) body.receivedAt = values.receivedAt!
       if (canReceipt && showCondition) body.officialCondition = values.officialCondition!
       if (canDecide) {
@@ -104,6 +113,16 @@ export function OfficialPanel({
             <Input type="date" value={values.receivedAt} onChange={set('receivedAt')} disabled={!canReceipt} />
           </Field>
         </div>
+        {statusRemark && statusChanged && (
+          <Field label="Remark with this status change" hint="Kept on the claim’s advice and remarks trail.">
+            <Textarea
+              value={remark}
+              onChange={(e) => setRemark(e.target.value)}
+              rows={3}
+              placeholder={statusRemark.placeholder(values.status ?? '') ?? 'Optional'}
+            />
+          </Field>
+        )}
         {showCondition && (
           <Field label="Condition of equipment (DRIC inspection)">
             <Textarea
