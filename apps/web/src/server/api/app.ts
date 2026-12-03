@@ -17,6 +17,7 @@ import { remittancesRoute } from './modules/remittances'
 import { publicRoute, requestsRoute } from './modules/requests'
 import { ratesRoute } from './modules/rates'
 import { reportsRoute } from './modules/reports'
+import { setupRoute } from './modules/setup'
 
 const app = new Hono()
 
@@ -42,6 +43,7 @@ app.route('/rates', ratesRoute)
 app.route('/reports', reportsRoute)
 app.route('/requests', requestsRoute)
 app.route('/users', usersRoute)
+app.route('/setup', setupRoute)
 app.route('/audit', auditRoute)
 
 app.notFound((c) => c.json({ error: 'Not found' }, 404))

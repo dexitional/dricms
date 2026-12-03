@@ -36,6 +36,7 @@ export type Module =
   | 'reports'
   | 'users'
   | 'audit'
+  | 'setup'
 
 const MATRIX: Record<Module, Partial<Record<UserRole, Access>>> = {
   dashboard: {
@@ -95,6 +96,8 @@ const MATRIX: Record<Module, Partial<Record<UserRole, Access>>> = {
   // Expenditure reports and balance statements (in project currency and GHS).
   reports: { administrator: 'manage', director: 'view', accountant: 'view', grant_officer: 'view' },
   users: { administrator: 'manage' },
+  // Setting the system up from an Excel workbook (routes/admin/setup.tsx).
+  setup: { administrator: 'manage' },
   audit: { administrator: 'view', director: 'view', accountant: 'view', grant_officer: 'view' },
 }
 

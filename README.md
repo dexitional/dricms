@@ -34,6 +34,8 @@ Generate the secrets with `openssl rand -hex 32`. `CREDENTIALS_KEY` encrypts fun
 
 The first administrator comes from `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` in `packages/db/.env`. Re-running `npm run db:seed` resets that password. The demo seed adds the accounts `director@`, `accountant@`, `grants@` (grant officer) and `clerk@dric.ucc.edu.gh` (assistant administrator), plus the investigator `ama.mensah@ucc.edu.gh`, all with the password `Demo1234!`.
 
+**Setting up from Excel** (administrators: *System → Setup import*): download the sample workbook, fill in its Funders, Projects, Phases, Activities, Remittances and Expenditure sheets, and upload it. Every row is checked against the workbook and the database first (nothing is saved while any row has a problem); then everything is saved in one transaction. Rows refer to each other by funder name, a project *Ref* (or an existing project code) and phase number. Remittances not in cedis need the day's GHS rate, which is added to the rate register. Expenditure is recorded the way the portal records spending: per phase, one approved claim paid in tranches from the project's remittances (oldest money first unless a remittance is named), with each row an accepted retirement line on its activity, so balance sheets and finance reports start from these figures. Columns are defined once in `apps/web/src/lib/setup-sheets.ts`; the import is `server/api/modules/setup.ts`.
+
 Production: `npm run build`, then `npm start` (serves `apps/web/.output`, on the port in `PORT`). Set `STORAGE_DIR` to a persistent absolute path for uploaded documents.
 
 ## Roles

@@ -9,6 +9,7 @@ import {
   ChevronsUpDown,
   ExternalLink,
   FileStack,
+  FileUp,
   FolderKanban,
   HandCoins,
   KeyRound,
@@ -99,6 +100,7 @@ const NAV: Array<{ heading: string; items: Array<NavItem> }> = [
     items: [
       { to: '/admin/users', label: 'User accounts', icon: ShieldCheck, module: 'users' },
       { to: '/admin/activity', label: 'Activity log', icon: Activity, module: 'audit' },
+      { to: '/admin/setup', label: 'Setup import', icon: FileUp, module: 'setup' },
     ],
   },
 ]
