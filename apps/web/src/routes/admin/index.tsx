@@ -190,48 +190,6 @@ function StaffDashboard({ data }: { data: Row }) {
         )}
       </div>
 
-      {seesPayments && (
-        <div className="grid gap-4 lg:grid-cols-3">
-          <Card className="lg:col-span-2">
-            <CardHeader
-              title="Disbursements"
-              description={`Tranche payments per month over the last year (${cc})`}
-              action={
-                <Link to="/admin/payments" className="text-xs font-semibold text-primary hover:underline">
-                  All payments
-                </Link>
-              }
-            />
-            <CardBody>
-              <MonthlyBars data={data.paymentsByMonth} currency={cc} />
-            </CardBody>
-          </Card>
-          <Card>
-            <CardHeader title="Portfolio mix" description="Projects by type" />
-            <CardBody>
-              <Donut
-                items={(['PROJECT', 'CONSULTANCY'] as const).map((t) => ({
-                  label: PROJECT_TYPE_LABELS[t],
-                  value: Number(data.byType.find((r: Row) => r.type === t)?.count ?? 0),
-                }))}
-                centerLabel="Projects"
-                centerValue={num(k.projects, 0)}
-              />
-              <div className="mt-6 grid grid-cols-2 gap-2">
-                {statusOrder.map((s) => (
-                  <div key={s} className="rounded-xl bg-muted px-3 py-2.5">
-                    <p className="text-lg font-extrabold text-slate-900">
-                      {num(data.byStatus.find((r: Row) => r.status === s)?.count ?? 0, 0)}
-                    </p>
-                    <p className="text-xs text-muted-foreground">{PROJECT_STATUS_LABELS[s]}</p>
-                  </div>
-                ))}
-              </div>
-            </CardBody>
-          </Card>
-        </div>
-      )}
-
       <div className="grid gap-4 lg:grid-cols-3">
         {!seesPayments && (
           <Card>
@@ -340,6 +298,75 @@ function StaffDashboard({ data }: { data: Row }) {
         </Card>
       </div>
 
+      <div className={seesClaims ? 'grid gap-4 lg:grid-cols-3' : 'grid gap-4'}>
+        {seesClaims && (
+          <Card className="lg:col-span-2">
+            <CardHeader
+              title="Latest claims"
+              action={
+                <Link to="/admin/claims" className="text-xs font-semibold text-primary hover:underline">
+                  View all
+                </Link>
+              }
+            />
+            <ul className="divide-y">
+              {(data.recentClaims as Array<Row>).length === 0 && <EmptyState title="No claims yet" icon={HandCoins} />}
+              {(data.recentClaims as Array<Row>).map((c) => (
+                <li key={c.id}>
+                  <Link
+                    to="/admin/claims/$claimId"
+                    params={{ claimId: String(c.id) }}
+                    className="flex items-center gap-4 px-5 py-3 hover:bg-slate-50"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-slate-800">{c.purpose}</p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {c.reference} · {c.projectTitle} · {c.requester ?? '—'}
+                      </p>
+                    </div>
+                    <Money amount={c.amount} currency={c.currency} className="hidden sm:inline" />
+                    <StatusBadge
+                      status={c.status}
+                      label={CLAIM_STATUS_LABELS[c.status as keyof typeof CLAIM_STATUS_LABELS]}
+                    />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
+        <Card>
+          <CardHeader title="Ending soon" description="Ongoing projects ending within 120 days" />
+          <ul className="divide-y">
+            {(data.endingSoon as Array<Row>).length === 0 && (
+              <EmptyState title="Nothing ending soon" icon={CalendarClock} />
+            )}
+            {(data.endingSoon as Array<Row>).map((p) => (
+              <li key={p.id}>
+                <Link
+                  to="/admin/projects/$projectId"
+                  params={{ projectId: String(p.id) }}
+                  className="flex items-center gap-3 px-5 py-3 hover:bg-slate-50"
+                >
+                  <span
+                    className={`flex size-11 shrink-0 flex-col items-center justify-center rounded-xl text-center leading-none ${p.daysLeft < 0 ? 'bg-secondary text-secondary-foreground' : 'bg-primary-soft text-primary'}`}
+                  >
+                    <span className="text-sm font-extrabold">{Math.abs(p.daysLeft)}</span>
+                    <span className="text-[0.6rem]">{p.daysLeft < 0 ? 'overdue' : 'days'}</span>
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-semibold text-slate-800">{p.title}</span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      Ends {date(p.endDate)} · {p.piName ?? 'No PI'}
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      </div>
+
       {seesFunds && (
         <div className={seesRetirements ? 'grid gap-4 lg:grid-cols-3' : 'grid gap-4'}>
           <Card className="lg:col-span-2">
@@ -437,74 +464,47 @@ function StaffDashboard({ data }: { data: Row }) {
         </div>
       )}
 
-      <div className={seesClaims ? 'grid gap-4 lg:grid-cols-3' : 'grid gap-4'}>
-        {seesClaims && (
+      {seesPayments && (
+        <div className="grid gap-4 lg:grid-cols-3">
           <Card className="lg:col-span-2">
             <CardHeader
-              title="Latest claims"
+              title="Disbursements"
+              description={`Tranche payments per month over the last year (${cc})`}
               action={
-                <Link to="/admin/claims" className="text-xs font-semibold text-primary hover:underline">
-                  View all
+                <Link to="/admin/payments" className="text-xs font-semibold text-primary hover:underline">
+                  All payments
                 </Link>
               }
             />
-            <ul className="divide-y">
-              {(data.recentClaims as Array<Row>).length === 0 && <EmptyState title="No claims yet" icon={HandCoins} />}
-              {(data.recentClaims as Array<Row>).map((c) => (
-                <li key={c.id}>
-                  <Link
-                    to="/admin/claims/$claimId"
-                    params={{ claimId: String(c.id) }}
-                    className="flex items-center gap-4 px-5 py-3 hover:bg-slate-50"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold text-slate-800">{c.purpose}</p>
-                      <p className="truncate text-xs text-muted-foreground">
-                        {c.reference} · {c.projectTitle} · {c.requester ?? '—'}
-                      </p>
-                    </div>
-                    <Money amount={c.amount} currency={c.currency} className="hidden sm:inline" />
-                    <StatusBadge
-                      status={c.status}
-                      label={CLAIM_STATUS_LABELS[c.status as keyof typeof CLAIM_STATUS_LABELS]}
-                    />
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            <CardBody>
+              <MonthlyBars data={data.paymentsByMonth} currency={cc} />
+            </CardBody>
           </Card>
-        )}
-        <Card>
-          <CardHeader title="Ending soon" description="Ongoing projects ending within 120 days" />
-          <ul className="divide-y">
-            {(data.endingSoon as Array<Row>).length === 0 && (
-              <EmptyState title="Nothing ending soon" icon={CalendarClock} />
-            )}
-            {(data.endingSoon as Array<Row>).map((p) => (
-              <li key={p.id}>
-                <Link
-                  to="/admin/projects/$projectId"
-                  params={{ projectId: String(p.id) }}
-                  className="flex items-center gap-3 px-5 py-3 hover:bg-slate-50"
-                >
-                  <span
-                    className={`flex size-11 shrink-0 flex-col items-center justify-center rounded-xl text-center leading-none ${p.daysLeft < 0 ? 'bg-secondary text-secondary-foreground' : 'bg-primary-soft text-primary'}`}
-                  >
-                    <span className="text-sm font-extrabold">{Math.abs(p.daysLeft)}</span>
-                    <span className="text-[0.6rem]">{p.daysLeft < 0 ? 'overdue' : 'days'}</span>
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-semibold text-slate-800">{p.title}</span>
-                    <span className="block truncate text-xs text-muted-foreground">
-                      Ends {date(p.endDate)} · {p.piName ?? 'No PI'}
-                    </span>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      </div>
+          <Card>
+            <CardHeader title="Portfolio mix" description="Projects by type" />
+            <CardBody>
+              <Donut
+                items={(['PROJECT', 'CONSULTANCY'] as const).map((t) => ({
+                  label: PROJECT_TYPE_LABELS[t],
+                  value: Number(data.byType.find((r: Row) => r.type === t)?.count ?? 0),
+                }))}
+                centerLabel="Projects"
+                centerValue={num(k.projects, 0)}
+              />
+              <div className="mt-6 grid grid-cols-2 gap-2">
+                {statusOrder.map((s) => (
+                  <div key={s} className="rounded-xl bg-muted px-3 py-2.5">
+                    <p className="text-lg font-extrabold text-slate-900">
+                      {num(data.byStatus.find((r: Row) => r.status === s)?.count ?? 0, 0)}
+                    </p>
+                    <p className="text-xs text-muted-foreground">{PROJECT_STATUS_LABELS[s]}</p>
+                  </div>
+                ))}
+              </div>
+            </CardBody>
+          </Card>
+        </div>
+      )}
 
       <div className={seesRequests ? 'grid gap-4 lg:grid-cols-2' : 'grid gap-4'}>
         {seesRequests && (

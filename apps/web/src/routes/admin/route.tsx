@@ -14,6 +14,7 @@ import {
   KeyRound,
   ArrowLeftRight,
   Landmark,
+  BookOpen,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -63,7 +64,10 @@ type NavItem = {
 const NAV: Array<{ heading: string; items: Array<NavItem> }> = [
   {
     heading: 'Overview',
-    items: [{ to: '/admin', label: 'Dashboard', icon: LayoutDashboard, module: 'dashboard', exact: true }],
+    items: [
+      { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, module: 'dashboard', exact: true },
+      { to: '/admin/guide', label: 'How it works', icon: BookOpen, module: 'dashboard' },
+    ],
   },
   {
     heading: 'Grants',

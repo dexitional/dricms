@@ -16,6 +16,7 @@ import { Route as TrackRouteImport } from './routes/track'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminAccountRouteImport } from './routes/admin/account'
 import { Route as AdminActivityRouteImport } from './routes/admin/activity'
+import { Route as AdminGuideRouteImport } from './routes/admin/guide'
 import { Route as AdminRatesRouteImport } from './routes/admin/rates'
 import { Route as AdminReportsRouteImport } from './routes/admin/reports'
 import { Route as AdminUsersRouteImport } from './routes/admin/users'
@@ -101,6 +102,11 @@ const AdminAccountRoute = AdminAccountRouteImport.update({
 const AdminActivityRoute = AdminActivityRouteImport.update({
   id: '/activity',
   path: '/activity',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminGuideRoute = AdminGuideRouteImport.update({
+  id: '/guide',
+  path: '/guide',
   getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminRatesRoute = AdminRatesRouteImport.update({
@@ -385,6 +391,7 @@ export interface FileRoutesByFullPath {
   '/track': typeof TrackRoute
   '/admin/account': typeof AdminAccountRoute
   '/admin/activity': typeof AdminActivityRoute
+  '/admin/guide': typeof AdminGuideRoute
   '/admin/rates': typeof AdminRatesRoute
   '/admin/reports': typeof AdminReportsRoute
   '/admin/users': typeof AdminUsersRoute
@@ -444,6 +451,7 @@ export interface FileRoutesByTo {
   '/track': typeof TrackRoute
   '/admin/account': typeof AdminAccountRoute
   '/admin/activity': typeof AdminActivityRoute
+  '/admin/guide': typeof AdminGuideRoute
   '/admin/rates': typeof AdminRatesRoute
   '/admin/reports': typeof AdminReportsRoute
   '/admin/users': typeof AdminUsersRoute
@@ -505,6 +513,7 @@ export interface FileRoutesById {
   '/track': typeof TrackRoute
   '/admin/account': typeof AdminAccountRoute
   '/admin/activity': typeof AdminActivityRoute
+  '/admin/guide': typeof AdminGuideRoute
   '/admin/rates': typeof AdminRatesRoute
   '/admin/reports': typeof AdminReportsRoute
   '/admin/users': typeof AdminUsersRoute
@@ -567,6 +576,7 @@ export interface FileRouteTypes {
     | '/track'
     | '/admin/account'
     | '/admin/activity'
+    | '/admin/guide'
     | '/admin/rates'
     | '/admin/reports'
     | '/admin/users'
@@ -626,6 +636,7 @@ export interface FileRouteTypes {
     | '/track'
     | '/admin/account'
     | '/admin/activity'
+    | '/admin/guide'
     | '/admin/rates'
     | '/admin/reports'
     | '/admin/users'
@@ -686,6 +697,7 @@ export interface FileRouteTypes {
     | '/track'
     | '/admin/account'
     | '/admin/activity'
+    | '/admin/guide'
     | '/admin/rates'
     | '/admin/reports'
     | '/admin/users'
@@ -809,6 +821,13 @@ declare module '@tanstack/react-router' {
       path: '/activity'
       fullPath: '/admin/activity'
       preLoaderRoute: typeof AdminActivityRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/guide': {
+      id: '/admin/guide'
+      path: '/guide'
+      fullPath: '/admin/guide'
+      preLoaderRoute: typeof AdminGuideRouteImport
       parentRoute: typeof AdminRouteRoute
     }
     '/admin/rates': {
@@ -1174,6 +1193,7 @@ declare module '@tanstack/react-router' {
 interface AdminRouteRouteChildren {
   AdminAccountRoute: typeof AdminAccountRoute
   AdminActivityRoute: typeof AdminActivityRoute
+  AdminGuideRoute: typeof AdminGuideRoute
   AdminRatesRoute: typeof AdminRatesRoute
   AdminReportsRoute: typeof AdminReportsRoute
   AdminUsersRoute: typeof AdminUsersRoute
@@ -1218,6 +1238,7 @@ interface AdminRouteRouteChildren {
 const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminAccountRoute: AdminAccountRoute,
   AdminActivityRoute: AdminActivityRoute,
+  AdminGuideRoute: AdminGuideRoute,
   AdminRatesRoute: AdminRatesRoute,
   AdminReportsRoute: AdminReportsRoute,
   AdminUsersRoute: AdminUsersRoute,
