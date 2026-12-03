@@ -90,14 +90,14 @@ function ClaimsPage() {
               'inline-flex h-10 items-center gap-2 rounded-full border px-4 text-xs font-semibold transition-colors',
               awaiting
                 ? 'border-primary bg-primary text-white'
-                : 'bg-white text-slate-600 hover:border-border-strong',
+                : 'border-secondary-strong bg-secondary-soft text-secondary-foreground hover:bg-secondary',
             )}
           >
             <MessageSquareText className="size-4" /> Awaiting my advice
             <span
               className={cn(
                 'rounded-full px-1.5 font-mono text-[0.65rem]',
-                awaiting ? 'bg-white/15' : (data?.awaitingMine ?? 0) > 0 ? 'bg-secondary text-secondary-foreground' : 'bg-muted',
+                awaiting ? 'bg-white/15' : (data?.awaitingMine ?? 0) > 0 ? 'bg-secondary-strong text-secondary-foreground' : 'bg-white/80',
               )}
             >
               {data?.awaitingMine ?? 0}
