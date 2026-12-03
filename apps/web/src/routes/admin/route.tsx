@@ -153,7 +153,7 @@ function AdminLayout() {
       </Link>
 
       <div className="mb-3 flex items-center gap-2.5 rounded-full border border-border bg-white py-1.5 pr-3 pl-1.5 shadow-xs">
-        <Avatar name={user.fullName} className="size-7" />
+        <Avatar name={user.fullName} photoUrl={user.photoUrl} staffNo={user.staffNo} className="size-7" />
         <div className="min-w-0 flex-1 leading-tight">
           <p className="truncate text-xs font-semibold text-slate-800">{user.fullName}</p>
           <p className="text-[0.68rem] text-muted-foreground">{ROLE_LABELS[user.role]}</p>
@@ -201,7 +201,7 @@ function AdminLayout() {
         </a>
         <Dropdown>
           <DropdownTrigger className="flex w-full items-center gap-2.5 rounded-full p-2 text-left hover:bg-white/70 data-[state=open]:bg-white/70">
-            <Avatar name={user.fullName} className="size-7" />
+            <Avatar name={user.fullName} photoUrl={user.photoUrl} staffNo={user.staffNo} className="size-7" />
             <span className="min-w-0 flex-1 truncate text-sm font-medium">{user.email}</span>
             <ChevronsUpDown className="size-4 text-slate-400" />
           </DropdownTrigger>

@@ -33,11 +33,18 @@ export interface SessionUser {
   email: string
   role: UserRole
   investigatorId: number | null
+  /** For the UCC staff photo: the account's staff number, else its investigator record's. */
+  staffNo: string | null
+  /** The linked investigator's uploaded photo, if any. */
+  photoUrl: string | null
 }
 
 export async function getSessionUser(id: number): Promise<SessionUser | null> {
   const [rows] = await getPool().query<Array<RowDataPacket>>(
-    'SELECT id, full_name, email, role, investigator_id FROM users WHERE id = ? AND is_active = 1',
+    `SELECT u.id, u.full_name, u.email, u.role, u.investigator_id,
+            COALESCE(u.staff_no, i.staff_no) AS staff_no, i.photo_url
+       FROM users u LEFT JOIN investigators i ON i.id = u.investigator_id
+      WHERE u.id = ? AND u.is_active = 1`,
     [id],
   )
   const row = rows[0]
@@ -48,5 +55,7 @@ export async function getSessionUser(id: number): Promise<SessionUser | null> {
     email: row.email,
     role: row.role,
     investigatorId: row.investigator_id ?? null,
+    staffNo: row.staff_no ?? null,
+    photoUrl: row.photo_url ?? null,
   }
 }

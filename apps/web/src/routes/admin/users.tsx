@@ -99,13 +99,16 @@ function UsersPage() {
             header: 'User',
             cell: (u) => (
               <span className="flex items-center gap-3">
-                <Avatar name={u.fullName} />
+                <Avatar name={u.fullName} photoUrl={u.photoUrl} staffNo={u.photoStaffNo} />
                 <span>
                   <span className="block font-semibold text-slate-800">
                     {u.fullName}{' '}
                     {u.id === me.id && <span className="text-xs font-normal text-muted-foreground">(you)</span>}
                   </span>
-                  <span className="text-xs text-muted-foreground">{u.email}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {u.email}
+                    {u.staffNo && <span className="font-mono"> · {u.staffNo}</span>}
+                  </span>
                 </span>
               </span>
             ),
@@ -196,12 +199,13 @@ function UserDialog({
         ? {
             fullName: user.fullName,
             email: user.email,
+            staffNo: user.staffNo ?? '',
             role: user.role,
             investigatorId: user.investigatorId,
             isActive: Boolean(user.isActive),
             password: '',
           }
-        : { fullName: '', email: '', role: 'clerk', investigatorId: null, isActive: true, password: '' },
+        : { fullName: '', email: '', staffNo: '', role: 'clerk', investigatorId: null, isActive: true, password: '' },
     )
   }, [open, user, reset])
   const save = useMutation({
@@ -226,6 +230,20 @@ function UserDialog({
           </Field>
           <Field label="Email" required error={errors.email?.message}>
             <Input type="email" {...register('email')} />
+          </Field>
+          <Field
+            label="Staff number"
+            error={errors.staffNo?.message}
+            hint="Optional. Used to show the person’s UCC staff photo."
+          >
+            <div className="flex items-center gap-3">
+              <Avatar
+                name={watch('fullName') || '?'}
+                staffNo={watch('staffNo') as string | null}
+                className="size-10"
+              />
+              <Input {...register('staffNo')} className="font-mono" placeholder="e.g. 12345" />
+            </div>
           </Field>
           <Field label="Role" required>
             <NativeSelect {...register('role')}>

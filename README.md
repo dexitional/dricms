@@ -49,6 +49,8 @@ Production: `npm run build`, then `npm start` (serves `apps/web/.output`, on the
 
 The matrix lives in `apps/web/src/lib/permissions.ts`, and the API enforces it on every route.
 
+A user account can carry an optional UCC **staff number**; it is used only to show the person's UCC staff photo (in the sidebar and on User accounts). Investigator accounts without one use the staff number and photo on their investigator record.
+
 ## The DRIC forms
 
 | Paper form (`files/forms`)                        | In the system                                                                  | Printout                     |

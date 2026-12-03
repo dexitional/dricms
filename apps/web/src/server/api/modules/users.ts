@@ -17,13 +17,15 @@ export const usersRoute = new Hono()
     const q = c.req.query()
     const where: Array<string> = ['1 = 1']
     const params: Array<unknown> = []
-    if (q.q) (where.push('(u.full_name LIKE ? OR u.email LIKE ?)'), params.push(like(q.q), like(q.q)))
+    if (q.q) (where.push('(u.full_name LIKE ? OR u.email LIKE ? OR u.staff_no LIKE ?)'), params.push(like(q.q), like(q.q), like(q.q)))
     if (q.role) (where.push('u.role = ?'), params.push(q.role))
     return c.json(
       await rows(
-        `SELECT u.id, u.full_name, u.email, u.role, u.is_active, u.investigator_id, u.last_login_at, u.created_at,
-                u.locked_until > NOW() AS locked
-           FROM users u WHERE ${where.join(' AND ')} ORDER BY u.role, u.full_name`,
+        `SELECT u.id, u.full_name, u.email, u.staff_no, u.role, u.is_active, u.investigator_id, u.last_login_at,
+                u.created_at, u.locked_until > NOW() AS locked,
+                COALESCE(u.staff_no, i.staff_no) AS photo_staff_no, i.photo_url
+           FROM users u LEFT JOIN investigators i ON i.id = u.investigator_id
+          WHERE ${where.join(' AND ')} ORDER BY u.role, u.full_name`,
         params,
       ),
     )

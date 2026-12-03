@@ -60,6 +60,8 @@ export const userSchema = z
   .object({
     fullName: req(150),
     email: z.string().trim().toLowerCase().email('Enter a valid email').max(150),
+    /** Optional UCC staff number; it pulls the person's staff photo. */
+    staffNo: opt(40),
     role: z.enum(USER_ROLES),
     investigatorId: optId,
     isActive: z.boolean().default(true),
