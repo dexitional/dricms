@@ -262,7 +262,7 @@ function StaffDashboard({ data }: { data: Row }) {
               }
             />
             <CardBody className="space-y-3">
-              {claimOrder.slice(0, 5).map((s) => (
+              {claimOrder.slice(0, 3).map((s) => (
                 <Link
                   key={s}
                   to="/admin/claims"
