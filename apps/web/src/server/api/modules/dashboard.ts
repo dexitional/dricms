@@ -112,7 +112,7 @@ async function staffDashboard(user: SessionUser) {
       `SELECT cl.id, cl.reference, cl.purpose, cl.amount, cl.currency, cl.status, cl.created_at, p.title AS project_title, ${NAME} AS requester
            FROM claims cl JOIN phases ph ON ph.id = cl.phase_id JOIN projects p ON p.id = ph.project_id
            LEFT JOIN investigators i ON i.id = cl.investigator_id
-          ORDER BY cl.created_at DESC LIMIT 6`,
+          ORDER BY cl.created_at DESC LIMIT 5`,
     ),
     seesRequests
       ? rows(
@@ -122,7 +122,7 @@ async function staffDashboard(user: SessionUser) {
       : [],
     rows(
       `SELECT a.id, a.action, a.entity, a.entity_id, a.summary, a.created_at, u.full_name AS user_name
-           FROM audit_logs a LEFT JOIN users u ON u.id = a.user_id ${ownActivity} ORDER BY a.id DESC LIMIT 8`,
+           FROM audit_logs a LEFT JOIN users u ON u.id = a.user_id ${ownActivity} ORDER BY a.id DESC LIMIT 5`,
       ownActivity ? [user.id] : [],
     ),
     rows(

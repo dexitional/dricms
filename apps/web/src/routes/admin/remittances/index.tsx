@@ -119,10 +119,10 @@ function RemittancesPage() {
             header: 'Reference',
             cell: (r) => (
               <span className="flex items-center gap-3">
-                <span className="flex h-9 items-center rounded-xl bg-primary-soft px-2.5 font-mono text-xs font-bold text-primary">
+                <span className="inline-flex shrink-0 items-center rounded-lg bg-primary-soft px-2.5 py-1 font-mono text-xs font-bold whitespace-nowrap text-primary">
                   {r.reference}
                 </span>
-                <span className="text-xs text-muted-foreground">{date(r.receivedAt)}</span>
+                <span className="text-xs whitespace-nowrap text-muted-foreground">{date(r.receivedAt)}</span>
               </span>
             ),
           },
@@ -131,7 +131,7 @@ function RemittancesPage() {
             cell: (r) =>
               r.funderName ? (
                 <span className="flex items-center gap-2 text-xs">
-                  <FunderLogo url={r.funderLogo} name={r.funderName} className="size-7" />
+                  <FunderLogo url={r.funderLogo} name={r.funderName} seed={r.funderId} className="size-7" />
                   <span className="max-w-40 truncate">{r.funderName}</span>
                 </span>
               ) : (

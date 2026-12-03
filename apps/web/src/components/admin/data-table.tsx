@@ -18,6 +18,7 @@ export function DataTable<T extends Record<string, any>>({
   loading,
   empty,
   rowLink,
+  rowClassName,
   className,
 }: {
   columns: Array<Column<T>>
@@ -25,6 +26,8 @@ export function DataTable<T extends Record<string, any>>({
   loading?: boolean
   empty?: React.ReactNode
   rowLink?: (row: T) => { to: string; params?: Record<string, string> }
+  /** Extra classes for a row, e.g. a background tint. */
+  rowClassName?: (row: T, index: number) => string | undefined
   className?: string
 }) {
   const align = (a?: string) => (a === 'right' ? 'text-right' : a === 'center' ? 'text-center' : 'text-left')
@@ -61,7 +64,7 @@ export function DataTable<T extends Record<string, any>>({
                 return (
                   <tr
                     key={String(row.id ?? rowIndex)}
-                    className={cn('group transition-colors', link && 'relative hover:bg-slate-50/80')}
+                    className={cn('group transition-colors', link && 'relative hover:bg-slate-50/80', rowClassName?.(row, rowIndex))}
                   >
                     {columns.map((col, i) => (
                       <td key={i} className={cn('px-4 py-3 align-middle', align(col.align), col.className)}>

@@ -58,7 +58,7 @@ function FundersPage() {
             header: 'Funder',
             cell: (r) => (
               <span className="flex items-center gap-3">
-                <FunderLogo url={r.logoUrl} name={r.name} />
+                <FunderLogo url={r.logoUrl} name={r.name} seed={r.id} />
                 <span className="min-w-0">
                   <span className="block truncate font-semibold text-slate-800">{r.name}</span>
                   <span className="block truncate text-xs text-muted-foreground">

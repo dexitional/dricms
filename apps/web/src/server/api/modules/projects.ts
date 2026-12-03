@@ -107,7 +107,7 @@ export const projectsRoute = new Hono()
     const [data, total] = await Promise.all([
       rows(
         `SELECT p.id, p.code, p.title, p.type, p.status, p.total_funding, p.currency, p.start_date, p.end_date,
-                f.name AS funder_name, f.logo_url AS funder_logo, ${PI_NAME} AS pi_name,
+                p.funder_id, f.name AS funder_name, f.logo_url AS funder_logo, ${PI_NAME} AS pi_name,
                 (SELECT COUNT(*) FROM phases ph WHERE ph.project_id = p.id) AS phases_count,
                 ${PROJECT_RECEIVED} AS received, ${PROJECT_DISBURSED} AS disbursed, ${projectGhsRate()} AS ghs_rate,
                 ${PROJECT_RECEIVED_GHS} AS received_ghs, ${PROJECT_DISBURSED_GHS} AS disbursed_ghs

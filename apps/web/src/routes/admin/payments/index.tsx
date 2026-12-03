@@ -93,10 +93,10 @@ function PaymentsPage() {
             header: 'Reference',
             cell: (r) => (
               <span className="flex items-center gap-3">
-                <span className="flex h-9 items-center rounded-xl bg-success-soft px-2.5 font-mono text-xs font-bold text-emerald-700">
+                <span className="inline-flex shrink-0 items-center rounded-lg bg-success-soft px-2.5 py-1 font-mono text-xs font-bold whitespace-nowrap text-emerald-700">
                   {r.reference}
                 </span>
-                <span className="text-xs text-muted-foreground">{date(r.paidAt)}</span>
+                <span className="text-xs whitespace-nowrap text-muted-foreground">{date(r.paidAt)}</span>
               </span>
             ),
           },

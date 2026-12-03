@@ -87,7 +87,7 @@ function FunderPage() {
         back={{ to: '/admin/funders', label: 'Funders' }}
         title={
           <span className="flex items-center gap-4">
-            <FunderLogo url={f.logoUrl} name={f.name} className="size-14 rounded-2xl" />
+            <FunderLogo url={f.logoUrl} name={f.name} seed={f.id} className="size-14 rounded-2xl" />
             {f.name}
           </span>
         }

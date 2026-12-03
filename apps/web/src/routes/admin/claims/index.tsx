@@ -10,6 +10,7 @@ import type { Page } from '#/lib/api-client'
 import { date, percent } from '#/lib/format'
 import { CLAIM_STATUS_LABELS } from '#/lib/labels'
 import { CLAIM_ADVICE_ROLES } from '#/lib/permissions'
+import { ROW_TINTS } from '#/lib/tints'
 import { Button } from '#/components/ui/button'
 import { DataTable, Pagination, SearchInput, Toolbar } from '#/components/admin/data-table'
 import { EmptyState, Money, PageHeader, ProgressBar, StatusBadge } from '#/components/admin/page'
@@ -108,6 +109,7 @@ function ClaimsPage() {
         loading={isLoading}
         rows={data?.data}
         rowLink={(r) => ({ to: '/admin/claims/$claimId', params: { claimId: String(r.id) } })}
+        rowClassName={(_, i) => (page === 1 ? ROW_TINTS[i] : undefined)}
         empty={<EmptyState icon={HandCoins} title="No claims found" />}
         columns={[
           {

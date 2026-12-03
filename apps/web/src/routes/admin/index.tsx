@@ -2,6 +2,7 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import {
   Banknote,
+  BookOpen,
   Building2,
   CalendarClock,
   FilePlus2,
@@ -76,6 +77,11 @@ function QuickActions() {
   const isInvestigator = useUser().role === 'investigator'
   return (
     <>
+      <Button variant="ghost" asChild>
+        <Link to="/admin/guide">
+          <BookOpen /> How it works
+        </Link>
+      </Button>
       {isInvestigator && (
         <Button variant="outline" asChild>
           <Link to="/admin/requests/new">
@@ -190,6 +196,96 @@ function StaffDashboard({ data }: { data: Row }) {
         )}
       </div>
 
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+        <MiniStat icon={Building2} label="Funders" value={k.funders} to="/admin/funders" />
+        {seesPeople && (
+          <>
+            <MiniStat icon={Users} label="Active investigators" value={k.investigators} to="/admin/investigators" />
+            <MiniStat icon={Users} label="Active personnel" value={k.personnel} to="/admin/personnel" />
+          </>
+        )}
+        {seesClaims && (
+          <MiniStat
+            icon={TrendingUp}
+            label={`Approved claims (${cc})`}
+            value={money(k.approvedClaims, cc, { compact: true })}
+            ghs={<GhsLine currency={cc} value={k.approvedClaimsGhs ?? 0} compact />}
+            to="/admin/claims"
+          />
+        )}
+      </div>
+
+      {seesClaims && (
+        <div className="grid gap-4 lg:grid-cols-3">
+          <Card className="lg:col-span-2">
+            <CardHeader
+              title="Latest claims"
+              action={
+                <Link to="/admin/claims" className="text-xs font-semibold text-primary hover:underline">
+                  View all
+                </Link>
+              }
+            />
+            <ul className="divide-y">
+              {(data.recentClaims as Array<Row>).length === 0 && <EmptyState title="No claims yet" icon={HandCoins} />}
+              {(data.recentClaims as Array<Row>).map((c) => (
+                <li key={c.id}>
+                  <Link
+                    to="/admin/claims/$claimId"
+                    params={{ claimId: String(c.id) }}
+                    className="flex items-center gap-4 px-5 py-3 hover:bg-slate-50"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-slate-800">{c.purpose}</p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {c.reference} · {c.projectTitle} · {c.requester ?? '—'}
+                      </p>
+                    </div>
+                    <Money amount={c.amount} currency={c.currency} className="hidden sm:inline" />
+                    <StatusBadge
+                      status={c.status}
+                      label={CLAIM_STATUS_LABELS[c.status as keyof typeof CLAIM_STATUS_LABELS]}
+                    />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Card>
+          <Card>
+            <CardHeader
+              title="Claims pipeline"
+              description={`Requests for disbursement (${cc})`}
+              action={
+                <Link to="/admin/claims" className="text-xs font-semibold text-primary hover:underline">
+                  Review
+                </Link>
+              }
+            />
+            <CardBody className="space-y-3">
+              {claimOrder.slice(0, 5).map((s) => (
+                <Link
+                  key={s}
+                  to="/admin/claims"
+                  search={{ status: s }}
+                  className="flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3 transition-colors hover:border-border-strong hover:bg-slate-50"
+                >
+                  <StatusBadge status={s} label={CLAIM_STATUS_LABELS[s]} />
+                  <span className="text-right">
+                    <span className="block font-mono text-sm font-semibold tabular-nums">
+                      {money(claimTotal(s), cc)}
+                    </span>
+                    <GhsLine currency={cc} value={claimTotalGhs(s)} />
+                    <span className="text-xs text-muted-foreground">
+                      {claimCount(s)} claim{claimCount(s) === 1 ? '' : 's'}
+                    </span>
+                  </span>
+                </Link>
+              ))}
+            </CardBody>
+          </Card>
+        </div>
+      )}
+
       <div className="grid gap-4 lg:grid-cols-3">
         {!seesPayments && (
           <Card>
@@ -230,40 +326,36 @@ function StaffDashboard({ data }: { data: Row }) {
             />
           </CardBody>
         </Card>
-        {seesClaims && (
-          <Card>
-            <CardHeader
-              title="Claims pipeline"
-              description={`Requests for disbursement (${cc})`}
-              action={
-                <Link to="/admin/claims" className="text-xs font-semibold text-primary hover:underline">
-                  Review
-                </Link>
-              }
-            />
-            <CardBody className="space-y-3">
-              {claimOrder.map((s) => (
+        <Card>
+          <CardHeader title="Ending soon" description="Ongoing projects ending within 120 days" />
+          <ul className="divide-y">
+            {(data.endingSoon as Array<Row>).length === 0 && (
+              <EmptyState title="Nothing ending soon" icon={CalendarClock} />
+            )}
+            {(data.endingSoon as Array<Row>).map((p) => (
+              <li key={p.id}>
                 <Link
-                  key={s}
-                  to="/admin/claims"
-                  search={{ status: s }}
-                  className="flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3 transition-colors hover:border-border-strong hover:bg-slate-50"
+                  to="/admin/projects/$projectId"
+                  params={{ projectId: String(p.id) }}
+                  className="flex items-center gap-3 px-5 py-3 hover:bg-slate-50"
                 >
-                  <StatusBadge status={s} label={CLAIM_STATUS_LABELS[s]} />
-                  <span className="text-right">
-                    <span className="block font-mono text-sm font-semibold tabular-nums">
-                      {money(claimTotal(s), cc)}
-                    </span>
-                    <GhsLine currency={cc} value={claimTotalGhs(s)} />
-                    <span className="text-xs text-muted-foreground">
-                      {claimCount(s)} claim{claimCount(s) === 1 ? '' : 's'}
+                  <span
+                    className={`flex size-11 shrink-0 flex-col items-center justify-center rounded-xl text-center leading-none ${p.daysLeft < 0 ? 'bg-secondary text-secondary-foreground' : 'bg-primary-soft text-primary'}`}
+                  >
+                    <span className="text-sm font-extrabold">{Math.abs(p.daysLeft)}</span>
+                    <span className="text-[0.6rem]">{p.daysLeft < 0 ? 'overdue' : 'days'}</span>
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-semibold text-slate-800">{p.title}</span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      Ends {date(p.endDate)} · {p.piName ?? 'No PI'}
                     </span>
                   </span>
                 </Link>
-              ))}
-            </CardBody>
-          </Card>
-        )}
+              </li>
+            ))}
+          </ul>
+        </Card>
         <Card>
           <CardHeader title="Budget utilisation" description="Largest active projects: spent vs phase budgets" />
           <CardBody className="space-y-4">
@@ -295,75 +387,6 @@ function StaffDashboard({ data }: { data: Row }) {
               )
             })}
           </CardBody>
-        </Card>
-      </div>
-
-      <div className={seesClaims ? 'grid gap-4 lg:grid-cols-3' : 'grid gap-4'}>
-        {seesClaims && (
-          <Card className="lg:col-span-2">
-            <CardHeader
-              title="Latest claims"
-              action={
-                <Link to="/admin/claims" className="text-xs font-semibold text-primary hover:underline">
-                  View all
-                </Link>
-              }
-            />
-            <ul className="divide-y">
-              {(data.recentClaims as Array<Row>).length === 0 && <EmptyState title="No claims yet" icon={HandCoins} />}
-              {(data.recentClaims as Array<Row>).map((c) => (
-                <li key={c.id}>
-                  <Link
-                    to="/admin/claims/$claimId"
-                    params={{ claimId: String(c.id) }}
-                    className="flex items-center gap-4 px-5 py-3 hover:bg-slate-50"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold text-slate-800">{c.purpose}</p>
-                      <p className="truncate text-xs text-muted-foreground">
-                        {c.reference} · {c.projectTitle} · {c.requester ?? '—'}
-                      </p>
-                    </div>
-                    <Money amount={c.amount} currency={c.currency} className="hidden sm:inline" />
-                    <StatusBadge
-                      status={c.status}
-                      label={CLAIM_STATUS_LABELS[c.status as keyof typeof CLAIM_STATUS_LABELS]}
-                    />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </Card>
-        )}
-        <Card>
-          <CardHeader title="Ending soon" description="Ongoing projects ending within 120 days" />
-          <ul className="divide-y">
-            {(data.endingSoon as Array<Row>).length === 0 && (
-              <EmptyState title="Nothing ending soon" icon={CalendarClock} />
-            )}
-            {(data.endingSoon as Array<Row>).map((p) => (
-              <li key={p.id}>
-                <Link
-                  to="/admin/projects/$projectId"
-                  params={{ projectId: String(p.id) }}
-                  className="flex items-center gap-3 px-5 py-3 hover:bg-slate-50"
-                >
-                  <span
-                    className={`flex size-11 shrink-0 flex-col items-center justify-center rounded-xl text-center leading-none ${p.daysLeft < 0 ? 'bg-secondary text-secondary-foreground' : 'bg-primary-soft text-primary'}`}
-                  >
-                    <span className="text-sm font-extrabold">{Math.abs(p.daysLeft)}</span>
-                    <span className="text-[0.6rem]">{p.daysLeft < 0 ? 'overdue' : 'days'}</span>
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-semibold text-slate-800">{p.title}</span>
-                    <span className="block truncate text-xs text-muted-foreground">
-                      Ends {date(p.endDate)} · {p.piName ?? 'No PI'}
-                    </span>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
         </Card>
       </div>
 
@@ -564,24 +587,6 @@ function StaffDashboard({ data }: { data: Row }) {
           </ul>
         </Card>
       </div>
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        <MiniStat icon={Building2} label="Funders" value={k.funders} to="/admin/funders" />
-        {seesPeople && (
-          <>
-            <MiniStat icon={Users} label="Active investigators" value={k.investigators} to="/admin/investigators" />
-            <MiniStat icon={Users} label="Active personnel" value={k.personnel} to="/admin/personnel" />
-          </>
-        )}
-        {seesClaims && (
-          <MiniStat
-            icon={TrendingUp}
-            label={`Approved claims (${cc})`}
-            value={money(k.approvedClaims, cc, { compact: true })}
-            ghs={<GhsLine currency={cc} value={k.approvedClaimsGhs ?? 0} compact />}
-            to="/admin/claims"
-          />
-        )}
-      </div>
     </div>
   )
 }
@@ -749,7 +754,7 @@ function InvestigatorDashboard({ data }: { data: Row }) {
                 params={{ funderId: String(f.id) }}
                 className="lift flex items-center gap-3 rounded-2xl border p-4"
               >
-                <FunderLogo url={f.logoUrl} name={f.name} className="size-11" />
+                <FunderLogo url={f.logoUrl} name={f.name} seed={f.id} className="size-11" />
                 <span className="min-w-0">
                   <span className="block truncate font-semibold text-slate-900">{f.name}</span>
                   <span className="block text-xs text-muted-foreground">

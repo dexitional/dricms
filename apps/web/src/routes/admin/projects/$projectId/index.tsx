@@ -369,7 +369,7 @@ function ProjectPage() {
                     params={{ funderId: String(p.funderId) }}
                     className="flex items-center gap-3"
                   >
-                    <FunderLogo url={p.funderLogo} name={p.funderName} className="size-11" />
+                    <FunderLogo url={p.funderLogo} name={p.funderName} seed={p.funderId} className="size-11" />
                     <span>
                       <span className="block font-semibold text-slate-800 hover:text-primary">{p.funderName}</span>
                       {p.funderEmail && <span className="text-xs text-muted-foreground">{p.funderEmail}</span>}

@@ -5,6 +5,7 @@ import { cn } from '@dric/ui'
 import { Badge } from '#/components/ui/badge'
 import { STATUS_TONES } from '#/lib/labels'
 import { money } from '#/lib/format'
+import { initialsTint } from '#/lib/tints'
 
 export function PageHeader({
   title,
@@ -194,16 +195,20 @@ export function Avatar({
 export function FunderLogo({
   url,
   name,
+  seed,
   className = 'size-9',
 }: {
   url?: string | null
   name: string
+  /** The funder's id, which picks the initials' colour. */
+  seed?: number | string | null
   className?: string
 }) {
   return (
     <span
       className={cn(
         'flex shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-white text-xs font-bold text-primary',
+        !url && ['border-transparent', initialsTint(name, seed)],
         className,
       )}
     >
